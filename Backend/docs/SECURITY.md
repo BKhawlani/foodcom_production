@@ -1,0 +1,7 @@
+# Security
+
+FastAPI applies same-origin state-change checks and CSRF, durable throttles, body validation and limits, safe error codes, request IDs, no-store responses, and host-only cookies. CORS is intentionally absent for the same-origin clients. Always keep the API loopback/private behind the trusted proxy. Staging and production require HTTPS and an explicitly configured proxy peer set. Do not trust forwarded client addresses from the internet.
+
+PostgreSQL binds only to its private Docker network. Containers run as an unprivileged account with dropped capabilities, no-new-privileges, read-only root and bounded resources. Private objects contain only opaque keys and never live under a static path. Validate resume MIME/structure and process fallback renders in the isolated PDF subprocess. Content viewing and download require separate permission checks. Operational logs omit payloads and exception messages.
+
+Production gates still include dependency and image vulnerability review, PyMuPDF license selection and sandbox acceptance, a malware scan/review pipeline appropriate to operational needs, privileged-user MFA, external backup encryption, platform monitoring, retention and deletion policies, and approval for provider accounts and processing. Obtain qualified review of applicable Saudi PDPL obligations, consent/notice, transfers and processor terms before handling applicant data. This is an engineering control list, not a legal determination.

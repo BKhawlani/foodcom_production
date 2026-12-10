@@ -1,0 +1,259 @@
+.home-hero {
+  --slide-time: 6s;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  position: relative;
+  isolation: isolate;
+  min-block-size: 100svh;
+  padding-block: calc(var(--home-header-height) + 2rem) clamp(1.75rem, 5svh, 4rem);
+  color: var(--color-brand-off-white);
+  background: var(--color-background-dark);
+}
+
+.hero-media,
+.hero-frame,
+.hero-frame img {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-media {
+  z-index: -1;
+  overflow: hidden;
+}
+
+.hero-frame {
+  background: var(--color-background-dark);
+  isolation: isolate;
+}
+
+.hero-frame[data-surface="primary"] { background: var(--color-brand-primary); }
+.hero-frame[data-surface="secondary"] { background: var(--color-brand-secondary); }
+
+.hero-frame img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: var(--hero-desktop-position);
+}
+
+@media (max-width: 47.99rem) {
+  .hero-frame img { object-position: var(--hero-mobile-position); }
+}
+
+.hero-frame:has(img)::after {
+  --photo-scrim: var(--hero-scrim-color, var(--color-background-dark));
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.85;
+  background: linear-gradient(
+    to bottom,
+    rgb(from var(--photo-scrim) r g b / 82%) 0%,
+    rgb(from var(--photo-scrim) r g b / 74%) 14%,
+    rgb(from var(--photo-scrim) r g b / 20%) 32%,
+    rgb(from var(--photo-scrim) r g b / 78%) var(--hero-scrim-rise, 59%),
+    rgb(from var(--photo-scrim) r g b / 91%) 100%
+  );
+  /* Blend the photo wash through the Hero without a stop at the header edge. */
+  mask-image:
+    linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 8%) 10%, rgb(0 0 0 / 54%) 23%, black 34%),
+    linear-gradient(
+      var(--hero-nav-direction, to right),
+      transparent var(--hero-nav-fade-start, 31%),
+      black var(--hero-nav-fade-end, 49%)
+    );
+}
+
+.hero-frame[data-frame="slide-01"] { --hero-scrim-rise: 50%; }
+.hero-frame:is([data-frame="slide-04"], [data-frame="slide-05"]) {
+  --hero-scrim-rise: 53%;
+  --hero-scrim-color: color-mix(in srgb, var(--color-background-dark) 55%, black);
+}
+
+.hero-frame[data-frame="slide-04"] {
+  --hero-nav-fade-start: 15%;
+  --hero-nav-fade-end: 65%;
+}
+
+.home-hero:dir(rtl) {
+  --hero-nav-direction: to left;
+}
+
+.hero-deck {
+  display: grid;
+  touch-action: pan-y pinch-zoom;
+}
+
+.hero-slide {
+  grid-area: 1 / 1;
+  display: grid;
+  align-items: end;
+  min-inline-size: 0;
+}
+
+.hero-slide,
+.hero-frame {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hero-slide[data-current],
+.hero-frame[data-current] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.hero-content,
+.hero-controls {
+  inline-size: min(calc(100% - var(--header-gutter) * 2), var(--content-max-width));
+  margin-inline: auto;
+}
+
+.hero-content {
+  padding-block-end: clamp(1.75rem, 5svh, 3.5rem);
+}
+
+.hero-origin {
+  margin-block-end: clamp(0.75rem, 2vw, 1.25rem);
+  color: var(--color-accent-on-dark);
+  font-size: calc(clamp(0.9375rem, 0.88rem + 0.25vw, 1.125rem) * 0.95);
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.hero-slide[data-photo] .hero-origin { color: var(--color-brand-off-white); }
+
+.hero-content h1 {
+  max-inline-size: 12em;
+  font-size: calc(clamp(2rem, 1.4rem + 2.8vw, 4.75rem) * 0.9);
+  font-weight: 700;
+  line-height: 1.12;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.hero-content h1:lang(ar) { line-height: 1.55; }
+
+.hero-description {
+  max-inline-size: 56ch;
+  margin-block-start: clamp(1rem, 2.5vw, 1.5rem);
+  font-size: calc(clamp(1rem, 0.9rem + 0.4vw, 1.25rem) * 0.95);
+  line-height: 1.65;
+}
+
+.hero-description:lang(ar) {
+  max-inline-size: 34em;
+  line-height: 1.78;
+}
+
+.hero-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: 1.5rem;
+  row-gap: 0.25rem;
+  visibility: hidden;
+}
+
+.home-hero[data-ready] .hero-controls { visibility: visible; }
+
+.hero-actions,
+.hero-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.hero-controls button {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--control-size);
+  min-block-size: var(--control-size);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hero-controls button[hidden] { display: none; }
+
+.hero-actions button {
+  border: 1px solid rgb(from var(--color-brand-off-white) r g b / 65%);
+}
+
+.hero-rotation .hero-play,
+.home-hero[data-paused] .hero-rotation .hero-pause { display: none; }
+
+.home-hero[data-paused] .hero-rotation .hero-play { display: block; }
+
+.home-hero:dir(rtl) .hero-arrow svg { transform: scaleX(-1); }
+
+.hero-progress button {
+  position: relative;
+  inline-size: clamp(2.75rem, 5vw, 3.75rem);
+}
+
+.hero-progress button::before,
+.hero-progress button[aria-current]::after {
+  content: "";
+  grid-area: 1 / 1;
+  inline-size: calc(100% - 0.5rem);
+  border-block-end: 2px solid rgb(from var(--color-brand-off-white) r g b / 65%);
+  pointer-events: none;
+}
+
+.hero-progress button[aria-current]::before {
+  border-block-end: 3px solid rgb(from var(--color-accent-on-dark) r g b / 90%);
+}
+
+.hero-progress button[aria-current]::after {
+  border-block-end: 4px solid var(--color-accent-on-dark);
+  transform-origin: left center;
+}
+
+.home-hero:dir(rtl) .hero-progress button[aria-current]::after {
+  transform-origin: right center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-actions button:hover { background: rgb(from var(--color-brand-off-white) r g b / 13%); }
+  .hero-progress button:hover::before { border-color: currentColor; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-slide,
+  .hero-frame {
+    transition: opacity 1000ms var(--interaction-ease), visibility 0s linear 1000ms;
+  }
+
+  .hero-slide[data-current],
+  .hero-frame[data-current] { transition-delay: 0s; }
+
+  .hero-frame[data-current] img {
+    animation: hero-scale 8s linear both paused;
+  }
+
+  .home-hero[data-rotating] .hero-frame[data-current] img { animation-play-state: running; }
+
+  .home-hero[data-rotating] .hero-progress button[aria-current]::after {
+    animation: hero-progress var(--slide-time) linear both;
+  }
+
+  @keyframes hero-scale { to { transform: scale(1.055); } }
+  @keyframes hero-progress { from { transform: scaleX(0); } }
+}
+
+@media (max-width: 40rem) {
+  .hero-controls { column-gap: 0.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-controls .hero-rotation { display: none; }
+}
+
+@media (forced-colors: active) {
+  .hero-actions button,
+  .hero-progress button::before { border-color: ButtonText; }
+  .hero-progress button[aria-current]::before,
+  .hero-progress button[aria-current]::after { border-color: Highlight; }
+}

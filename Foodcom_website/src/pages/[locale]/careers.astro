@@ -1,0 +1,16 @@
+---
+import { locales, type Locale } from "../../config/locales.ts";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import CareersPage from "../../components/careers/CareersPage.astro";
+
+export function getStaticPaths() {
+  return locales.map((locale) => ({ params: { locale }, props: { locale } }));
+}
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+---
+
+<BaseLayout {locale} pagePath="/careers/" titleKey="navCareers" descriptionKey="careersPreviewDescription" overlayHeader>
+  <CareersPage {locale} />
+</BaseLayout>

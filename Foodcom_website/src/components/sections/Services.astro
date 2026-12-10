@@ -1,0 +1,278 @@
+---
+import { ArrowRight } from "@lucide/astro";
+import type { Locale } from "../../config/locales.ts";
+import { homepageAnchors } from "../../config/navigation.ts";
+import { serviceAnchor, serviceCatalog } from "../../config/services.ts";
+import { translate } from "../../i18n/translations.ts";
+import SectionHeading from "../ui/SectionHeading.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const eyebrow = translate(locale, "servicesEyebrow");
+const heading = translate(locale, "servicesLabel");
+const next = translate(locale, "servicesNext");
+const services = serviceCatalog.map(({ id, title, description, alt, width }, index) => ({
+  id,
+  width,
+  number: String(index + 1).padStart(2, "0"),
+  title: translate(locale, title),
+  description: translate(locale, description),
+  alt: translate(locale, alt),
+}));
+---
+
+<section class="services" id={homepageAnchors.services[locale]} aria-labelledby="services-title" data-services>
+  <div class="services__layout">
+    <SectionHeading id="services-title" {eyebrow} {heading} />
+
+    <div class="services__interactive" data-service-interactive hidden>
+      <div class="services__tabs" role="tablist" aria-labelledby="services-title">
+        {services.map(({ id, title }, index) => (
+          <button class="services__tab" type="button" id={`service-tab-${id}`} role="tab" aria-controls={`service-panel-${id}`} aria-selected={index === 0 ? "true" : "false"} tabindex={index === 0 ? 0 : -1}>
+            <bdi lang={title.lang} dir={title.dir}>{title.text}</bdi>
+          </button>
+        ))}
+      </div>
+      <div class="services__stage" data-service-stage></div>
+    </div>
+
+    <div class="services__accordion" data-service-accordion>
+      {services.map(({ id, number, title, description, alt, width }, index) => (
+        <details name="catering-services" open={index === 0}>
+          <summary><bdi lang={title.lang} dir={title.dir}>{title.text}</bdi></summary>
+          <div class="services__panel" id={`service-panel-${id}`} data-service-panel>
+            <picture class="services__photo">
+              <source media="(max-width: 36rem)" srcset={`/images/services/${id}-mobile.webp`} width="540" height="360" />
+              <img src={`/images/services/${id}-desktop.webp`} width={width} height={width * 2 / 3} alt={alt.text} lang={alt.lang} dir={alt.dir} loading="lazy" decoding="async" />
+            </picture>
+            <div class="services__caption">
+              <bdi class="services__index" dir="ltr" aria-hidden="true">{number} / {String(services.length).padStart(2, "0")}</bdi>
+              <h3 lang={title.lang} dir={title.dir}>{title.text}</h3>
+              <p lang={description.lang} dir={description.dir}>{description.text}</p>
+              <button class="services__next" type="button" aria-label={next.text} lang={next.lang} data-service-next hidden>
+                <ArrowRight size={22} stroke-width={1.7} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </details>
+      ))}
+    </div>
+  </div>
+  {services.map(({ id }) => <span class="services__anchor" id={serviceAnchor(id)} data-service-anchor aria-hidden="true"></span>)}
+</section>
+
+<style>
+  .services {
+    position: relative;
+    padding-block: var(--section-padding-start) calc(var(--section-padding-end) * 0.65);
+    background: var(--color-background-white);
+    color: var(--color-text-primary);
+  }
+
+  .services__anchor {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 1px;
+    block-size: 1px;
+  }
+
+  .services__layout {
+    display: grid;
+    gap: var(--section-heading-gap);
+    inline-size: var(--editorial-width);
+    margin-inline: auto;
+  }
+
+  h3 { color: var(--color-text-heading); }
+
+  h3:lang(ar) { line-height: 1.55; }
+
+  .services__interactive:not([hidden]) {
+    display: grid;
+    grid-template-areas: "presentation" "selector";
+    gap: var(--section-content-gap);
+    min-inline-size: 0;
+  }
+
+  .services__stage {
+    grid-area: presentation;
+    display: grid;
+    min-inline-size: 0;
+  }
+
+  .services__stage .services__panel {
+    grid-area: 1 / 1;
+    display: grid;
+    gap: clamp(1rem, 0.35rem + 2.63vw, 3.5rem);
+    align-content: start;
+    min-inline-size: 0;
+    visibility: hidden;
+  }
+
+  .services__stage .services__panel:is([data-active], [data-leaving]) { visibility: visible; }
+  .services__stage .services__panel[data-active] { z-index: 1; }
+  .services__panel[data-leaving] .services__caption { visibility: hidden; }
+
+  .services__photo {
+    display: block;
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    border-radius: var(--editorial-radius);
+    background: var(--color-background-white);
+  }
+
+  .services__photo img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .services__caption {
+    min-inline-size: 0;
+    max-inline-size: 36rem;
+  }
+
+  .services__index {
+    display: block;
+    margin-block-end: clamp(0.55rem, 1.35vw, 1.125rem);
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+  }
+
+  .services:dir(rtl) .services__index { text-align: right; }
+
+  h3 {
+    margin-block-end: clamp(0.5rem, 1.1vw, 1rem);
+    font-size: var(--editorial-feature-heading);
+    font-weight: 650;
+    line-height: 1.23;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .services__caption p {
+    max-inline-size: 52ch;
+    font-size: var(--editorial-body);
+    line-height: 1.7;
+  }
+
+  .services__caption p:lang(ar) { line-height: 1.9; }
+
+  .services__next:not([hidden]) {
+    display: grid;
+    place-items: center;
+    inline-size: clamp(2.75rem, 2.55rem + 0.59vw, 3.25rem);
+    block-size: clamp(2.75rem, 2.55rem + 0.59vw, 3.25rem);
+    margin-block-start: clamp(1rem, 2.1vw, 1.75rem);
+    border-radius: 50%;
+    background: var(--color-brand-primary);
+    color: var(--color-background-white);
+    cursor: pointer;
+  }
+
+  .services:dir(rtl) .services__next svg { transform: scaleX(-1); }
+  .services__next:hover { background: var(--color-brand-secondary); }
+
+  .services__tabs {
+    grid-area: selector;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 50%;
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+
+  .services__tab {
+    position: relative;
+    padding: 0.875rem 0.75rem;
+    min-block-size: 3rem;
+    color: var(--color-text-secondary);
+    font-size: clamp(0.875rem, 0.8rem + 0.3vw, 1.125rem);
+    font-weight: 600;
+    line-height: 1.45;
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .services__tab:is(:hover, [aria-selected="true"]) { color: var(--color-brand-primary); }
+
+  .services__tab::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.75rem;
+    inset-block-end: 0;
+    border-block-end: 2px solid var(--color-brand-secondary);
+    transform: scaleX(0);
+    transform-origin: left center;
+  }
+
+  .services:dir(rtl) .services__tab::after { transform-origin: right center; }
+  .services__tab[aria-selected="true"]::after { transform: scaleX(1); }
+  .services__tab:focus-visible { outline-offset: -3px; }
+
+  @media (min-width: 36rem) {
+    .services__tabs { grid-auto-columns: minmax(0, 1fr); }
+  }
+
+  .services__accordion {
+    border-block-end: 1px solid var(--color-border-decorative);
+    inline-size: min(100%, 678px);
+  }
+
+  .services__accordion details { border-block-start: 1px solid var(--color-border-decorative); }
+
+  .services__accordion summary {
+    min-block-size: 3rem;
+    padding: 0.875rem 0.25rem;
+    color: var(--color-text-heading);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  details .services__panel { padding-block-end: 1.5rem; }
+  details .services__caption { padding-block-start: 1rem; }
+
+  @media (min-width: 48rem) {
+    .services__stage .services__panel {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 1fr;
+      align-items: center;
+    }
+
+    .services__stage .services__caption { grid-area: 1 / 1; }
+    .services__stage .services__photo { grid-area: 1 / 2; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .services__tab::after { transition: transform 250ms var(--interaction-ease); }
+    .services__next { transition: background-color 250ms var(--interaction-ease); }
+
+    .services__panel[data-entering] .services__photo {
+      animation: service-photo-in 450ms var(--interaction-ease) both;
+    }
+
+    .services__panel[data-entering] .services__caption {
+      animation: service-caption-in 420ms var(--interaction-ease) both;
+    }
+
+    @keyframes service-photo-in { from { opacity: 0; } }
+    @keyframes service-caption-in { from { opacity: 0; transform: translateY(0.375rem); } }
+  }
+</style>
+
+<script>
+  import { enhanceServices } from "../../scripts/services.ts";
+
+  document.querySelectorAll<HTMLElement>("[data-services]").forEach(enhanceServices);
+</script>

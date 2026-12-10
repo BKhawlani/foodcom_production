@@ -1,0 +1,26 @@
+---
+import { Menu, X } from "@lucide/astro";
+import type { Locale } from "../../config/locales.ts";
+import { translate } from "../../i18n/translations.ts";
+import Navigation from "./Navigation.astro";
+
+interface Props {
+  locale: Locale;
+  pagePath: `/${string}`;
+  idSuffix?: string;
+}
+
+const { locale, pagePath, idSuffix = "" } = Astro.props;
+const label = translate(locale, "menu");
+const panelId = `site-mobile-panel${idSuffix}`;
+---
+
+<details class="site-mobile" name={`site-header-navigation${idSuffix}`}>
+  <summary class="site-header__control" aria-label={label.text} lang={label.lang} aria-controls={panelId}>
+    <Menu class="site-mobile__open" size={24} stroke-width={1.65} aria-hidden="true" />
+    <X class="site-mobile__close" size={24} stroke-width={1.65} aria-hidden="true" />
+  </summary>
+  <div class="site-mobile__panel" id={panelId}>
+    <Navigation locale={locale} pagePath={pagePath} />
+  </div>
+</details>

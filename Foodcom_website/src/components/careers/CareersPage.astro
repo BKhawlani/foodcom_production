@@ -1,0 +1,51 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { careerHero } from "../../config/careers.ts";
+import { careersCopy } from "../../i18n/careers.ts";
+import Header from "../layout/Header.astro";
+import JobOpenings from "./JobOpenings.astro";
+import ApplicationForm from "./ApplicationForm.astro";
+import "../../styles/careers.css";
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const text = careersCopy[locale];
+---
+
+<main id="main-content" class="careers" tabindex="-1">
+  <div class="careers-hero-overlay" data-header-logo-lift="dark-photo">
+    <Header {locale} pagePath="/careers/" variant="original" />
+    <section class="careers-hero" id="home-main-start" tabindex="-1" aria-labelledby="careers-title" data-home-hero>
+      <picture>
+        <source media="(max-width: 47.99rem)" {...careerHero.mobile} />
+        <img {...careerHero.desktop} alt="" fetchpriority="high" />
+      </picture>
+      <div class="careers-wrap careers-hero__content">
+        <h1 id="careers-title">{text.hero}</h1>
+        <p>{text.intro}</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="careers-band" aria-labelledby="life-title">
+    <div class="careers-wrap careers-editorial">
+      <h2 id="life-title">{text.life}</h2>
+      <div class="careers-prose">
+        <p>{text.lifeFirst}</p>
+        <p>{text.lifeSecond}</p>
+      </div>
+    </div>
+  </section>
+
+  <JobOpenings {text} />
+
+  <section class="careers-band" id="career-application" aria-labelledby="application-title">
+    <div class="careers-wrap careers-editorial">
+      <div class="careers-prose">
+        <h2 id="application-title">{text.application}</h2>
+        <p>{text.applicationIntro}</p>
+      </div>
+      <ApplicationForm {locale} {text} />
+    </div>
+  </section>
+</main>

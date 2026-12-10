@@ -1,0 +1,135 @@
+---
+import { ArrowLeft, BriefcaseBusiness, MessagesSquare } from "@lucide/astro";
+import { company } from "../../config/company.ts";
+import type { Locale } from "../../config/locales.ts";
+import { localePath } from "../../i18n/routes.ts";
+import { translate } from "../../i18n/translations.ts";
+
+interface Props {
+  locale: Locale;
+  page: "careers" | "contact";
+}
+
+const { locale, page } = Astro.props;
+const contact = page === "contact";
+const Icon = contact ? MessagesSquare : BriefcaseBusiness;
+const eyebrow = translate(locale, "comingSoon");
+const heading = translate(locale, contact ? "contactPreviewHeading" : "careersPreviewHeading");
+const description = translate(locale, contact ? "contactPreviewDescription" : "careersPreviewDescription");
+const emailIntro = contact ? translate(locale, "contactPreviewEmailIntro") : undefined;
+const homeLabel = translate(locale, "returnHome");
+const email = company.contact.email;
+---
+
+<main id="main-content" class="temporary-page" tabindex="-1">
+  <div class="temporary-page__content">
+    <div class="temporary-page__heading">
+      <Icon size={38} stroke-width={1.5} class="temporary-page__icon" aria-hidden="true" />
+      <p class="temporary-page__eyebrow">
+        <span lang={eyebrow.lang} dir={eyebrow.dir}>{eyebrow.text}</span>
+      </p>
+      <h1 lang={heading.lang} dir={heading.dir}>{heading.text}</h1>
+    </div>
+    <p class="temporary-page__description" lang={description.lang} dir={description.dir}>{description.text}</p>
+    {emailIntro && (
+      <p class="temporary-page__contact">
+        <span lang={emailIntro.lang} dir={emailIntro.dir}>{emailIntro.text}</span>
+        <a href={`mailto:${email}`}><bdi dir="ltr">{email}</bdi></a>
+      </p>
+    )}
+    <a class="temporary-page__home" href={localePath(locale)}>
+      <ArrowLeft size={18} stroke-width={1.75} aria-hidden="true" />
+      <span lang={homeLabel.lang} dir={homeLabel.dir}>{homeLabel.text}</span>
+    </a>
+  </div>
+</main>
+
+<style>
+  .temporary-page {
+    display: grid;
+    place-items: center;
+    min-block-size: 60svh;
+    padding-block: var(--section-padding-start) var(--section-padding-end);
+    padding-inline: var(--editorial-gutter);
+    background: var(--color-background-white);
+    color: var(--color-text-primary);
+    text-align: center;
+  }
+
+  .temporary-page__content,
+  .temporary-page__heading {
+    display: grid;
+    justify-items: center;
+    min-inline-size: 0;
+  }
+
+  .temporary-page__content { gap: var(--section-content-gap); }
+  .temporary-page__heading { gap: 0.75rem; }
+
+  .temporary-page__icon {
+    color: var(--color-brand-primary);
+    margin-block-end: 0.25rem;
+  }
+
+  .temporary-page__eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--color-text-secondary);
+    font-size: 0.9375rem;
+    font-weight: 650;
+  }
+
+  .temporary-page__eyebrow::before {
+    content: "";
+    flex: 0 0 var(--editorial-rule);
+    border-block-start: 2px solid var(--color-border-accent);
+  }
+
+  h1 {
+    color: var(--color-text-heading);
+    font-size: var(--editorial-page-heading);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.17;
+    text-wrap: balance;
+  }
+
+  h1:lang(ar) { line-height: 1.55; }
+
+  .temporary-page__description,
+  .temporary-page__contact {
+    max-inline-size: 36rem;
+    font-size: var(--editorial-body);
+    line-height: 1.65;
+    text-wrap: pretty;
+  }
+
+  .temporary-page__description:lang(ar),
+  .temporary-page__contact:lang(ar) { line-height: 1.8; }
+
+  .temporary-page__contact {
+    display: grid;
+    justify-items: center;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-block-size: var(--control-size);
+    color: var(--color-brand-primary);
+    font-weight: var(--font-weight-medium);
+    text-decoration-line: underline;
+    text-decoration-color: var(--color-brand-secondary);
+    text-underline-offset: 0.25em;
+  }
+
+  a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+
+  .temporary-page__home :global(svg) { flex: none; }
+  .temporary-page__home:dir(rtl) :global(svg) { scale: -1 1; }
+
+  @media (min-width: 48rem) {
+    .temporary-page { min-block-size: 65svh; }
+  }
+</style>

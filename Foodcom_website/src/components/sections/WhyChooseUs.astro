@@ -1,0 +1,204 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { homepageAnchors } from "../../config/navigation.ts";
+import { translate } from "../../i18n/translations.ts";
+import SectionHeading from "../ui/SectionHeading.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const eyebrow = translate(locale, "whyEyebrow");
+const heading = translate(locale, "whyHeading");
+const advantages = [
+  { image: "quality", key: "whyQuality", height: 480, mobileHeight: 213, focalPoint: "62% 55%" },
+  { image: "global-cuisines", key: "whyCuisines", height: 540, mobileHeight: 240, focalPoint: "50% 55%" },
+  { image: "modern-equipment", key: "whyEquipment", height: 471, mobileHeight: 209, focalPoint: "52% 48%" },
+  { image: "seasonal-operations", key: "whySeasons", height: 480, mobileHeight: 213, focalPoint: "46% 57%" },
+] as const;
+---
+
+<section class="why-choose-us" id={homepageAnchors["why-choose-us"][locale]} aria-labelledby="why-choose-us-title">
+  <div class="why-choose-us__layout">
+    <SectionHeading id="why-choose-us-title" {eyebrow} {heading} />
+    <ul class="why-choose-us__rows" role="list">
+      {advantages.map(({ image, key, height, mobileHeight, focalPoint }) => {
+        const title = translate(locale, `${key}Title`);
+        const description = translate(locale, `${key}Description`);
+        const descriptionParts = key === "whyQuality"
+          ? description.text.split(/(HACCP|ISO 22000)/)
+          : [description.text];
+        const alt = translate(locale, `${key}Alt`);
+        const path = `/images/why-ikram/${image}`;
+        return (
+          <li class="why-choose-us__row" tabindex="0">
+            <div class="why-choose-us__lead">
+              <div class="why-choose-us__pair">
+                <picture class="why-choose-us__photo">
+                  <source media="(max-width: 63.99rem)" srcset={`${path}-mobile.webp`} width="320" height={mobileHeight} />
+                  <img src={`${path}-desktop.webp`} width="720" height={height} alt={alt.text} lang={alt.lang} style={{ objectPosition: focalPoint }} loading="lazy" decoding="async" />
+                </picture>
+                <h3 lang={title.lang} dir={title.dir}>{title.text}</h3>
+              </div>
+              <!-- Reserve the wrapped title height at the widest photo size. -->
+              <span class="why-choose-us__title-measure" lang={title.lang} dir={title.dir} aria-hidden="true">{title.text}</span>
+            </div>
+            <div class="why-choose-us__copy">
+              <p lang={description.lang} dir={description.dir}>{descriptionParts.map((part, index) =>
+                index % 2 === 0 ? part : <bdi class="why-choose-us__certification" lang="en" dir="ltr">{part}</bdi>
+              )}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .why-choose-us {
+    background: var(--color-background-tint);
+    color: var(--color-text-primary);
+    padding-block: calc(var(--section-padding-start) * 0.75) calc(var(--section-padding-end) * 0.4);
+  }
+
+  .why-choose-us__layout {
+    display: grid;
+    gap: var(--section-heading-gap);
+    inline-size: var(--editorial-width);
+    margin-inline: auto;
+  }
+
+  h3 {
+    color: var(--color-text-heading);
+  }
+
+  .why-choose-us__rows {
+    padding: 0;
+    list-style: none;
+  }
+
+  .why-choose-us__row {
+    --photo-size: clamp(4.5rem, 3.7rem + 6.3vw, 11.25rem);
+    --title-gap: clamp(0.875rem, 2vw, 2rem);
+    display: grid;
+    align-items: center;
+    gap: min(0.875rem, var(--editorial-detail-gap));
+    padding-block: clamp(1rem, 1.65vw, 1.625rem);
+    border-block-start: 1px solid var(--color-border-decorative);
+    scroll-margin-block: calc(var(--header-floating-height) + var(--header-float-top) + 1rem);
+  }
+
+  .why-choose-us__row:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 3px;
+  }
+
+  .why-choose-us__row:first-child {
+    padding-block-start: calc(var(--section-content-gap) * 0.5);
+  }
+
+  .why-choose-us__row:last-child {
+    padding-block-end: 0;
+  }
+
+  .why-choose-us__pair {
+    display: grid;
+    align-items: center;
+    grid-template-columns: var(--active-photo-width, var(--photo-size)) minmax(0, 1fr);
+    gap: var(--title-gap);
+  }
+
+  .why-choose-us__photo {
+    display: block;
+    block-size: var(--photo-size);
+    overflow: hidden;
+    border-radius: 1.25rem;
+  }
+
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  h3,
+  .why-choose-us__title-measure {
+    font-size: var(--editorial-secondary-heading);
+    font-weight: 650;
+    line-height: 1.28;
+    overflow-wrap: anywhere;
+  }
+
+  h3:lang(ar),
+  .why-choose-us__title-measure:lang(ar) {
+    line-height: 1.55;
+  }
+
+  .why-choose-us__title-measure {
+    display: none;
+  }
+
+  p {
+    max-inline-size: 65ch;
+    font-size: var(--editorial-body);
+    line-height: 1.7;
+  }
+
+  p:lang(ar) {
+    line-height: 1.9;
+  }
+
+  .why-choose-us__certification {
+    font-family: var(--font-latin);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  @media (min-width: 48rem) {
+    .why-choose-us__row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.88fr);
+      gap: 4%;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .why-choose-us__row {
+      --photo-expanded: calc(2 * var(--photo-size));
+    }
+
+    .why-choose-us__lead {
+      display: grid;
+      align-items: center;
+    }
+
+    .why-choose-us__pair,
+    .why-choose-us__title-measure {
+      grid-area: 1 / 1;
+    }
+
+    .why-choose-us__title-measure {
+      display: block;
+      visibility: hidden;
+      margin-inline-start: calc(var(--photo-expanded) + var(--title-gap));
+    }
+
+    .why-choose-us__row:focus-visible {
+      --active-photo-width: var(--photo-expanded);
+    }
+  }
+
+  @media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
+    .why-choose-us__rows:not(:has(.why-choose-us__row:focus-visible)) .why-choose-us__row:hover {
+      --active-photo-width: var(--photo-expanded);
+    }
+  }
+
+  @media (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
+    .why-choose-us__pair {
+      transition: grid-template-columns 450ms var(--interaction-ease);
+    }
+  }
+</style>

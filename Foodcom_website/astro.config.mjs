@@ -1,0 +1,86 @@
+import express from "express";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { backendOrigin, proxyCareers } from "./server/backend-proxy.ts";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "astro/config";
+import { company } from "./src/config/company.ts";
+import { cp, mkdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const pdfSource = dirname(require.resolve("pdfjs-dist/package.json"));
+const backend = backendOrigin(process.env.BACKEND_ORIGIN ?? "http://localhost:8000", true);
+const localApi = {
+  name: "foodcom-local-careers",
+  configureServer(server) {
+    const pdf = express.Router();
+    for (const [route, folder] of [["/", "build"], ["/cmaps", "cmaps"], ["/standard_fonts", "standard_fonts"], ["/wasm", "wasm"], ["/iccs", "iccs"]]) {
+      pdf.use(route, express.static(join(pdfSource, folder), { index: false, redirect: false }));
+    }
+    server.middlewares.use("/_careers/pdfjs", pdf);
+    server.middlewares.use(async (request, response, next) => {
+      if (!request.url?.startsWith("/api/careers/")) return next();
+      const host = request.headers.host;
+      const safeHost = host === `localhost:${request.socket.localPort}` || host === `127.0.0.1:${request.socket.localPort}`;
+      if (!safeHost || (request.method !== "GET" && (request.headers.origin !== `http://${host}` ||
+          request.headers["sec-fetch-site"] === "cross-site"))) {
+        response.writeHead(403, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        response.end(JSON.stringify({ success: false, code: "origin" }));
+        return;
+      }
+      try {
+        const abort = new AbortController();
+        response.once("close", () => abort.abort());
+        const headers = new Headers();
+        for (const name of ["origin", "content-type", "content-length", "sec-fetch-site"]) {
+          const value = request.headers[name];
+          if (typeof value === "string") headers.set(name, value);
+        }
+        const input = new Request(new URL(request.url, `http://${host}`), {
+          method: request.method, headers, signal: abort.signal,
+          ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
+        });
+        const result = await proxyCareers(input, backend, backend?.protocol === "http:");
+        result.headers.forEach((value, key) => response.setHeader(key, value));
+        response.statusCode = result.status;
+        if (result.body) await pipeline(Readable.fromWeb(result.body), response);
+        else response.end();
+      } catch (error) {
+        if (response.headersSent) response.destroy();
+        else next(error);
+      }
+    });
+  },
+};
+
+export default defineConfig({
+  site: company.siteUrl,
+  output: "static",
+  trailingSlash: "always",
+  build: { format: "directory" },
+  devToolbar: { enabled: false },
+  vite: { plugins: [tailwindcss(), localApi] },
+  integrations: [{
+    name: "careers-pdf-assets",
+    hooks: {
+      "astro:config:setup": ({ command, updateConfig }) => {
+        if (command === "dev") updateConfig({ trailingSlash: "ignore" });
+      },
+      "astro:build:done": async ({ dir }) => {
+        const require = createRequire(import.meta.url);
+        const source = dirname(require.resolve("pdfjs-dist/package.json"));
+        const destination = join(fileURLToPath(dir), "_careers", "pdfjs");
+        await mkdir(destination, { recursive: true });
+        await Promise.all([
+          cp(join(source, "build", "pdf.mjs"), join(destination, "pdf.mjs")),
+          cp(join(source, "build", "pdf.worker.mjs"), join(destination, "pdf.worker.mjs")),
+          ...["LICENSE", "cmaps", "standard_fonts", "wasm", "iccs"].map((asset) =>
+            cp(join(source, asset), join(destination, asset), { recursive: true })),
+        ]);
+      },
+    },
+  }],
+});

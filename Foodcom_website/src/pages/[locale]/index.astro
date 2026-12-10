@@ -1,0 +1,66 @@
+---
+import { company } from "../../config/company.ts";
+import { locales, type Locale } from "../../config/locales.ts";
+import Header from "../../components/layout/Header.astro";
+import About from "../../components/sections/About.astro";
+import Hero from "../../components/sections/Hero.astro";
+import OperationalCapabilities from "../../components/sections/OperationalCapabilities.astro";
+import Partners from "../../components/sections/Partners.astro";
+import Services from "../../components/sections/Services.astro";
+import WhyChooseUs from "../../components/sections/WhyChooseUs.astro";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import manifest from "../../content/hero-slides.json" with { type: "json" };
+import { translate } from "../../i18n/translations.ts";
+
+export function getStaticPaths() {
+  return locales.map((locale) => ({ params: { locale }, props: { locale } }));
+}
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const showHero = manifest.some(({ enabled }) => enabled);
+const name = translate(locale, company.nameKey);
+---
+
+<BaseLayout locale={locale} overlayHeader={showHero}>
+  <main class="home-main" id="main-content" tabindex="-1">
+    {showHero ? (
+      <div class="home-hero-overlay">
+        <Header locale={locale} pagePath="/" variant="original" />
+        <div id="home-main-start" tabindex="-1">
+          <Hero locale={locale} />
+        </div>
+      </div>
+    ) : <h1 lang={name.lang} dir={name.dir}>{name.text}</h1>}
+    <About locale={locale} />
+    <OperationalCapabilities locale={locale} />
+    <Services locale={locale} />
+    <WhyChooseUs locale={locale} />
+    <Partners locale={locale} />
+  </main>
+</BaseLayout>
+
+<style>
+  .home-main {
+    padding: 0;
+  }
+
+  .home-hero-overlay {
+    position: relative;
+  }
+
+  .home-main:focus-visible,
+  #home-main-start:focus-visible {
+    outline-color: var(--color-brand-off-white);
+    outline-offset: -3px;
+  }
+
+  /* Keep native fragment focus without outlining a section container. */
+  .home-main > :global(section[id]:target:focus),
+  .home-main :global([data-about-target]:target:focus) {
+    outline: none;
+  }
+</style>

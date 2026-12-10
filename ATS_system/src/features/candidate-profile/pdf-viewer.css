@@ -1,0 +1,63 @@
+.pdf-viewer { display: flex; flex-direction: column; flex: 1; min-block-size: 0; min-inline-size: 0; }
+.pdf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-block-end: var(--border-width) solid var(--border);
+}
+.pdf-tools { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.pdf-tools .button { --control: 2rem; font-size: var(--text-xs); }
+.pdf-tools .button:not(.button--icon) { padding-inline: var(--space-2); }
+.pdf-tools .button[aria-pressed="true"] { background: var(--active-bg); color: var(--active-ink); }
+.pdf-page-count, .pdf-zoom { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--ink-secondary); }
+.pdf-zoom { min-inline-size: 2.75rem; text-align: center; }
+.pdf-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-3);
+  background: var(--surface-secondary);
+  outline-offset: -2px;
+}
+.pdf-paper { position: relative; background: var(--surface); outline: var(--border-width) solid var(--border); margin-inline: auto; }
+.pdf-paper canvas { display: block; inline-size: 100%; block-size: 100%; }
+.pdf-page-message { padding: var(--space-3); color: var(--ink-secondary); }
+
+/* PDF.js text selection layer. The renderer populates the per-span transform variables. */
+.pdf-paper .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-paper .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+}
+.pdf-paper .textLayer > :not(.markedContent), .pdf-paper .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-paper .textLayer .markedContent { display: contents; }
+.pdf-paper .textLayer ::selection { color: transparent; background: rgb(37 99 235 / 30%); }
+
+@media (max-width: 767px) {
+  .pdf-tools .button { --control: 2.25rem; }
+}

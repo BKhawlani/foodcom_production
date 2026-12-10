@@ -1,0 +1,127 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { Check, CircleAlert } from "@lucide/astro";
+import { maxPageCount, maxResumeBytes } from "../../services/recruitment-contract.ts";
+import type { CareersCopy } from "../../i18n/careers.ts";
+import { localizedRegionOptions } from "../../i18n/region-options.ts";
+import RegionField from "./RegionField.astro";
+import FieldMessageSpace from "./FieldMessageSpace.astro";
+
+interface Props { locale: Locale; text: CareersCopy }
+const { locale, text } = Astro.props;
+const fields = [
+  { name: "fullName", label: text.name, type: "text", autocomplete: "name", maxlength: 120 },
+  { name: "email", label: text.email, type: "email", autocomplete: "email", maxlength: 254, dir: "ltr" },
+  { name: "phone", label: text.phone, type: "tel", autocomplete: "tel", maxlength: 40, dir: "ltr", placeholder: "+966 5X XXX XXXX" },
+] as const;
+const messages = {
+  choose: text.choose, replace: text.replace, required: text.required, invalidEmail: text.invalidEmail,
+  invalidPhone: text.invalidPhone, invalidConsent: text.invalidConsent, oneFile: text.oneFile,
+  invalidType: text.invalidType, invalidSize: text.invalidSize, invalidPdf: text.invalidPdf,
+  tooManyPages: text.tooManyPages, pageImagesTooLarge: text.pageImagesTooLarge,
+  preparing: text.preparing, verifying: text.verifying,
+  submitting: text.submitting, offline: text.offline, failed: text.failed,
+  noRegions: text.noRegions, invalidRegion: text.invalidRegion,
+  invalidRequest: text.invalidRequest, unavailable: text.serviceUnavailable, verificationFailed: text.verificationFailed,
+  conflict: text.conflict, requestTooLarge: text.requestTooLarge, invalidApplication: text.invalidApplication,
+  rateLimited: text.rateLimited, syntheticNotice: text.syntheticNotice, checkingAvailability: text.checkingAvailability,
+};
+const formatSize = new Intl.NumberFormat(locale, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
+const formatPages = new Intl.NumberFormat(locale);
+---
+
+<form class="careers-form" method="post" enctype="multipart/form-data" novalidate aria-labelledby="application-title"
+  data-careers-form data-locale={locale} data-messages={JSON.stringify(messages)}
+  data-region-options={JSON.stringify(localizedRegionOptions(locale))}>
+  <p class="careers-availability" id="careers-availability" data-careers-availability role="status">{text.unavailable}</p>
+  <fieldset disabled class="careers-form__fields">
+    <p id="careers-residence" class="sr-only">{text.currentResidence}</p>
+    {fields.map(({ name, label, ...attributes }) => (<>
+      <div class="careers-field">
+        <label for={`career-${name}`}>{label}</label>
+        <input id={`career-${name}`} {name} {...attributes} required aria-describedby={name === "phone" ? "career-phone-help" : `career-${name}-error`} />
+        <FieldMessageSpace messages={name === "email" ? [text.required, text.invalidEmail] : name === "phone" ? [text.required, text.invalidPhone, text.phoneHelp] : [text.required]}>
+          {name === "phone" && <p id="career-phone-help">{text.phoneHelp}</p>}
+          <p id={`career-${name}-error`} class="careers-error" data-error={name} hidden></p>
+        </FieldMessageSpace>
+      </div>
+      {name === "fullName" && <RegionField name="nationality" label={text.nationality} placeholder={text.regionSearch} invalidMessage={text.invalidRegion} />}
+    </>))}
+    <RegionField name="country" label={text.country} placeholder={text.residenceSearch} invalidMessage={text.invalidRegion} residence />
+    <div class="careers-field">
+      <label for="career-city">{text.city}</label>
+      <input id="career-city" name="city" type="text" maxlength="120" autocomplete="off" aria-describedby="careers-residence" />
+    </div>
+    <div class="careers-field careers-field--wide">
+      <label for="career-preferredField">{text.preferred}</label>
+      <input id="career-preferredField" name="preferredField" type="text" maxlength="120" />
+    </div>
+    <div class="careers-upload careers-field--wide" data-careers-drop>
+      <p id="career-resume-title"><strong>{text.resume}</strong></p>
+      <p id="career-resume-help">{text.drop} <bdi dir="ltr">PDF</bdi> ·
+        {text.maxSize} {formatSize.format(maxResumeBytes / 1_000_000)} · {text.maxPages} {formatPages.format(maxPageCount)}
+      </p>
+      <div class="careers-upload__actions">
+        <input class="sr-only" id="career-resume" name="resume" type="file" accept=".pdf,application/pdf"
+          required aria-describedby="career-resume-help career-file-summary career-resume-error" />
+        <label class="careers-file-button" for="career-resume">
+          <span class="sr-only">{text.resume} </span>
+          <span class="careers-message-space">
+            <span class="careers-message-reserve" aria-hidden="true">{text.choose}</span>
+            <span class="careers-message-reserve" aria-hidden="true">{text.replace}</span>
+            <span data-file-picker>{text.choose}</span>
+          </span>
+        </label>
+        <span class="careers-message-space">
+          <span class="careers-link careers-message-reserve" aria-hidden="true">{text.remove}</span>
+          <button class="careers-link" type="button" data-file-remove hidden>{text.remove}</button>
+        </span>
+      </div>
+      <FieldMessageSpace messages={[text.oneFile, text.invalidType, text.invalidSize, text.invalidPdf, text.tooManyPages, text.pageImagesTooLarge]}>
+        <p id="career-file-summary" class="careers-file-summary" role="status">
+          <bdi data-file-name></bdi><span data-file-size></span>
+        </p>
+        <p id="career-resume-error" class="careers-error" data-error="resume" role="alert" hidden></p>
+      </FieldMessageSpace>
+    </div>
+    <div class="careers-field careers-field--wide">
+      <label class="careers-consent">
+        <input type="checkbox" name="consent" required aria-describedby="career-consent-error" />
+        <span>{text.consent}</span>
+      </label>
+      <FieldMessageSpace messages={[text.invalidConsent]}>
+        <p id="career-consent-error" class="careers-error" data-error="consent" hidden></p>
+      </FieldMessageSpace>
+    </div>
+    <button class="careers-submit" type="submit" aria-describedby="careers-availability" disabled>{text.submit}</button>
+  </fieldset>
+  <p class="careers-feedback" data-application-status role="status"></p>
+  <div data-careers-challenge></div>
+  <section class="careers-outcome" data-application-success aria-labelledby="career-success-title" hidden>
+    <Check class="careers-outcome__icon" size={24} aria-hidden="true" />
+    <div class="careers-outcome__copy">
+      <h3 id="career-success-title" tabindex="-1">{text.success}</h3>
+      <p>{text.successMessage}</p>
+      <p>{text.successClosing}</p>
+      <p class="careers-outcome__reference" data-application-reference hidden>
+        {text.applicationReference} <bdi dir="ltr" data-application-id></bdi>
+      </p>
+    </div>
+  </section>
+  <section class="careers-outcome careers-outcome--error" data-application-error aria-labelledby="career-error-title" hidden>
+    <CircleAlert class="careers-outcome__icon" size={22} aria-hidden="true" />
+    <div class="careers-outcome__copy">
+      <h3 id="career-error-title" tabindex="-1" aria-describedby="career-error-message">{text.errorHeading}</h3>
+      <p id="career-error-message" data-application-error-message></p>
+      <button class="careers-link" type="button" data-application-retry hidden>{text.retry}</button>
+    </div>
+  </section>
+</form>
+
+<script>
+  import { getRecruitmentService } from "../../services/recruitment.ts";
+  import { enhanceCareerApplication } from "../../scripts/careers-form.ts";
+  const form = document.querySelector<HTMLFormElement>("[data-careers-form]");
+  const challenge = form?.querySelector<HTMLElement>("[data-careers-challenge]");
+  if (form && challenge) enhanceCareerApplication(form, getRecruitmentService(challenge));
+</script>

@@ -1,0 +1,230 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { homepageAnchors } from "../../config/navigation.ts";
+import metrics from "../../content/operational-metrics.json" with { type: "json" };
+import { translate } from "../../i18n/translations.ts";
+import SectionHeading from "../ui/SectionHeading.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+type MessageKey = Parameters<typeof translate>[1];
+interface Metric {
+  id: string;
+  value: number | string;
+  label: MessageKey;
+  detail?: MessageKey;
+  unit?: MessageKey;
+  unitPower?: number;
+  spokenUnit?: MessageKey;
+  prefix?: string;
+  suffix?: string;
+}
+
+const { locale } = Astro.props;
+const eyebrow = translate(locale, "capabilitiesLabel");
+const heading = translate(locale, "capabilitiesHeading");
+const intro = translate(locale, "capabilitiesIntro");
+const formatter = new Intl.NumberFormat(locale, { numberingSystem: "latn" });
+const items = (metrics as Metric[]).map(({ id, value, label, detail, unit, unitPower, spokenUnit, prefix = "", suffix = "" }) => {
+  const count = typeof value === "number" ? value : undefined;
+  const number = typeof value === "number" ? formatter.format(value) : value;
+  return {
+    id, count, number, prefix, suffix, unitPower,
+    display: `${prefix}${number}${suffix}`,
+    label: translate(locale, label),
+    detail: detail && translate(locale, detail),
+    unit: unit && translate(locale, unit),
+    spokenUnit: spokenUnit ? translate(locale, spokenUnit) : unit && translate(locale, unit),
+  };
+});
+---
+
+<section class="capabilities" id={homepageAnchors.capabilities[locale]} aria-labelledby="capabilities-title" data-operational-capabilities>
+  <div class="capabilities__layout">
+    <div class="capabilities__intro">
+      <SectionHeading id="capabilities-title" {eyebrow} {heading} variant="editorial" />
+      <p class="capabilities__summary" lang={intro.lang} dir={intro.dir}>{intro.text}</p>
+    </div>
+    <dl class="capabilities__metrics" data-metrics-locale={locale}>
+      {items.map(({ id, count, number, prefix, suffix, display, label, detail, unit, unitPower, spokenUnit }) => (
+        <div class="capabilities__metric" data-metric={id}>
+          <dt>
+            <span lang={label.lang} dir={label.dir}>{label.text}</span>
+            {detail && <span class="capabilities__detail" lang={detail.lang} dir={detail.dir}>{detail.text}</span>}
+          </dt>
+          <dd>
+            <span class="sr-only" data-final-value>
+              <bdi dir="ltr">{display}</bdi>{spokenUnit && <> <span lang={spokenUnit.lang} dir={spokenUnit.dir}>{spokenUnit.text}</span></>}
+            </span>
+            <span class="capabilities__number" aria-hidden="true">
+              {count === undefined ? <bdi dir="ltr">{display}</bdi> : (
+                <bdi class="capabilities__digits" dir="ltr">
+                  <span class="capabilities__measure">{prefix}{number}{suffix && <span class="capabilities__suffix">{suffix}</span>}</span>
+                  <span class="capabilities__counter">{prefix}<span data-count={count}>{number}</span>{suffix && <span class="capabilities__suffix">{suffix}</span>}</span>
+                </bdi>
+              )}
+              {unit && <bdi class="capabilities__unit" lang={unit.lang} dir="ltr">{unit.text}{unitPower && <sup>{unitPower}</sup>}</bdi>}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</section>
+
+<style>
+  .capabilities {
+    padding-block: var(--section-padding-start) var(--section-padding-end);
+    color: var(--color-text-primary);
+    background: var(--color-background-tint);
+  }
+
+  .capabilities__layout {
+    display: grid;
+    gap: var(--section-heading-gap);
+    inline-size: var(--editorial-width);
+    margin-inline: auto;
+  }
+
+  .capabilities__intro {
+    display: grid;
+    align-items: start;
+    gap: var(--section-content-gap);
+  }
+
+  .capabilities__summary {
+    max-inline-size: 78ch;
+    font-size: var(--editorial-body);
+    line-height: 1.7;
+  }
+
+  .capabilities__summary:lang(ar) { line-height: 1.9; }
+
+  .capabilities__metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--editorial-grid-gap) clamp(0.875rem, 2.92vw, 3.5rem);
+  }
+
+  .capabilities__metric {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 0.5rem;
+    padding-block: clamp(1.125rem, 2vw, 2rem) 1rem;
+    border-block-start: 1px solid var(--color-border-decorative);
+  }
+
+  .capabilities__metric::after {
+    content: "";
+    grid-row: 3;
+    inline-size: min(1.875rem, var(--editorial-rule));
+    margin-block-start: 0.5rem;
+    border-block-start: 2px solid var(--color-border-accent);
+  }
+
+  dt {
+    grid-row: 2;
+    font-size: clamp(0.9375rem, 0.85rem + 0.3vw, 1.125rem);
+    font-weight: 600;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .capabilities__detail {
+    display: block;
+    color: var(--color-text-secondary);
+    font-size: 0.875em;
+    font-weight: 450;
+  }
+
+  dd { grid-row: 1; }
+
+  .capabilities__number {
+    display: flex;
+    align-items: baseline;
+    gap: 0.18em;
+    color: var(--color-text-heading);
+    font-size: var(--editorial-stat);
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums lining-nums;
+    line-height: 1.23;
+    white-space: nowrap;
+  }
+
+  .capabilities__digits {
+    position: relative;
+    display: inline-block;
+  }
+
+  .capabilities__measure { visibility: hidden; }
+
+  .capabilities__counter {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+  }
+
+  .capabilities__number:dir(rtl) .capabilities__counter {
+    inset-inline: auto 0;
+  }
+
+  .capabilities__unit { font-size: 0.46em; }
+  .capabilities__suffix { font-size: 0.78em; }
+
+  @media (width < 20rem) {
+    .capabilities__metrics { grid-template-columns: 1fr; }
+  }
+
+  @media (min-width: 48rem) {
+    .capabilities__intro {
+      grid-template-columns: minmax(0, 45fr) minmax(0, 50fr);
+      gap: 5%;
+    }
+
+    .capabilities__summary { margin-block-start: clamp(0.875rem, 1.15vw, 1.375rem); }
+  }
+
+  @media (min-width: 64rem) {
+    .capabilities__metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+
+<script>
+  const numbers = document.querySelector<HTMLElement>("[data-metrics-locale]");
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  if (numbers && !motion.matches && "IntersectionObserver" in window) {
+    const formatter = new Intl.NumberFormat(numbers.dataset.metricsLocale, { numberingSystem: "latn" });
+    const counters = Array.from(numbers.querySelectorAll<HTMLElement>("[data-count]"), (element) => ({
+      element,
+      value: Number(element.dataset.count),
+    }));
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      if (motion.matches) return;
+
+      const start = performance.now();
+      const duration = 1800;
+
+      function animate(now: number) {
+        const progress = motion.matches ? 1 : Math.min(1, Math.max(0, (now - start) / duration));
+        const eased = 1 - (1 - progress) ** 3;
+
+        for (const { element, value } of counters) {
+          const text = formatter.format(Math.floor(value * eased));
+          if (element.textContent !== text) element.textContent = text;
+        }
+
+        if (progress < 1) requestAnimationFrame(animate);
+      }
+
+      animate(start);
+    });
+
+    observer.observe(numbers);
+  }
+</script>

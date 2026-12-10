@@ -1,0 +1,119 @@
+---
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ChevronLeft, ChevronRight, Pause, Play } from "@lucide/astro";
+import type { Locale } from "../../config/locales.ts";
+import manifest from "../../content/hero-slides.json" with { type: "json" };
+import { heroCopy, heroLabels } from "../../i18n/hero.ts";
+import "../../styles/hero.css";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const labels = heroLabels(locale);
+const imageDir = "/images/home/hero";
+
+function photo(file: string) {
+  const path = `${imageDir}/${file}`;
+  return existsSync(join(process.cwd(), "public", path)) ? path : undefined;
+}
+
+interface SlideConfig {
+  id: string;
+  enabled: boolean;
+  surface: string;
+  image?: {
+    desktop?: { file: string; position: string };
+    mobile?: { file: string; position: string };
+  };
+}
+
+const config: SlideConfig[] = manifest;
+const slides = config.filter(({ enabled }) => enabled).map(({ id, surface, image }) => ({
+  id,
+  surface,
+  ...heroCopy(locale, id),
+  desktop: photo(image?.desktop?.file ?? `${id}-desktop.webp`),
+  mobile: photo(image?.mobile?.file ?? `${id}-mobile.webp`),
+  desktopPosition: image?.desktop?.position ?? "center",
+  mobilePosition: image?.mobile?.position ?? "center",
+}));
+---
+
+{slides.length > 0 && (
+  <section class="home-hero" aria-label={labels.carousel} data-home-hero>
+    <div class="hero-media" aria-hidden="true">
+      {slides.map(({ id, surface, desktop, mobile, desktopPosition, mobilePosition }, index) => {
+        const ImageSlot = index === 0 ? "div" : "template";
+        const source = desktop ?? mobile;
+        return (
+          <div
+            class="hero-frame"
+            data-frame={id}
+            data-surface={surface}
+            data-current={index === 0 ? "" : undefined}
+            style={{
+              "--hero-desktop-position": desktopPosition,
+              "--hero-mobile-position": mobilePosition,
+            }}
+          >
+            {source && (
+              <ImageSlot>
+                <picture>
+                  {desktop && mobile && <source media="(max-width: 47.99rem)" srcset={mobile} />}
+                  <img src={source} alt="" fetchpriority={index === 0 ? "high" : "low"} decoding="async" />
+                </picture>
+              </ImageSlot>
+            )}
+          </div>
+        );
+      })}
+    </div>
+
+    <div class="hero-deck">
+      {slides.map(({ id, eyebrow, heading, description, lang, dir, desktop, mobile }, index) => (
+        <article
+          class="hero-slide"
+          lang={lang}
+          dir={dir}
+          data-slide={id}
+          data-photo={desktop || mobile ? "" : undefined}
+          data-current={index === 0 ? "" : undefined}
+          aria-hidden={index === 0 ? undefined : "true"}
+          inert={index !== 0}
+        >
+          <div class="hero-content">
+            <p class="hero-origin">{eyebrow}</p>
+            <h1>{heading}</h1>
+            <p class="hero-description">{description}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+
+    {slides.length > 1 && (
+      <div class="hero-controls" inert>
+        <div class="hero-actions">
+          <button type="button" class="hero-rotation" data-rotate data-pause={labels.pause} data-play={labels.play} aria-label={labels.pause}>
+            <Pause class="hero-pause" size={18} aria-hidden="true" />
+            <Play class="hero-play" size={18} aria-hidden="true" />
+          </button>
+          <button type="button" class="hero-arrow" data-step="-1" aria-label={labels.previous}><ChevronLeft size={23} aria-hidden="true" /></button>
+          <button type="button" class="hero-arrow" data-step="1" aria-label={labels.next}><ChevronRight size={23} aria-hidden="true" /></button>
+        </div>
+        <div class="hero-progress">
+          {slides.map(({ id, eyebrow, lang }, index) => (
+            <button type="button" data-select={id} aria-label={eyebrow} lang={lang} aria-current={index === 0 ? "true" : undefined}></button>
+          ))}
+        </div>
+      </div>
+    )}
+    <p class="sr-only" aria-live="polite" aria-atomic="true" data-hero-status></p>
+  </section>
+)}
+
+<script>
+  import "../../scripts/hero-carousel.ts";
+</script>

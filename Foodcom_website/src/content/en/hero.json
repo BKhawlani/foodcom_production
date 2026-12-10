@@ -1,0 +1,36 @@
+{
+  "labels": {
+    "carousel": "Foodcom slideshow",
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "pause": "Pause slideshow",
+    "play": "Play slideshow"
+  },
+  "slides": {
+    "slide-01": {
+      "eyebrow": "Foodcom Catering",
+      "heading": "Delivering excellence from Makkah",
+      "description": "With an ambitious vision and integrated operations, we deliver catering that combines high standards of service with genuine hospitality."
+    },
+    "slide-02": {
+      "eyebrow": "Production and operations",
+      "heading": "From preparation to delivery",
+      "description": "We coordinate production, packing and distribution around the timing and requirements of each service."
+    },
+    "slide-03": {
+      "eyebrow": "Hajj and Umrah catering",
+      "heading": "Care in serving pilgrims",
+      "description": "We provide catering for Hajj and Umrah, with menus and delivery schedules tailored to the needs of pilgrims."
+    },
+    "slide-04": {
+      "eyebrow": "Our workforce",
+      "heading": "Expertise from kitchen to service",
+      "description": "Our kitchen, packing and service teams work together at every stage of catering."
+    },
+    "slide-05": {
+      "eyebrow": "Quality and food safety",
+      "heading": "Care at every stage",
+      "description": "Food safety begins when ingredients arrive and continues through preparation and service."
+    }
+  }
+}

@@ -1,0 +1,22 @@
+---
+import type { CareersCopy } from "../../i18n/careers.ts";
+import type { JobOpening } from "../../services/recruitment.ts";
+
+interface Props { job: JobOpening; text: CareersCopy }
+const { job, text } = Astro.props;
+---
+
+<li class="careers-job">
+  <div class="careers-prose">
+    <h3 data-job-value="title" dir="auto">{job.title}</h3>
+    <dl class="careers-job__facts">
+      <div><dt>{text.jobId}</dt><dd><bdi data-job-value="id">{job.id}</bdi></dd></div>
+      <div><dt>{text.department}</dt><dd data-job-value="department" dir="auto">{job.department}</dd></div>
+      <div><dt>{text.location}</dt><dd data-job-value="location" dir="auto">{job.location}</dd></div>
+      <div><dt>{text.employment}</dt><dd data-job-value="employmentType" dir="auto">{job.employmentType}</dd></div>
+    </dl>
+    <p data-job-value="description" dir="auto">{job.description}</p>
+  </div>
+  <a class="careers-link" href="#career-application" data-career-job={job.id} data-job-title={job.title}
+    aria-label={text.apply + " " + job.title}>{text.apply}</a>
+</li>

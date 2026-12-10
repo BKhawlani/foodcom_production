@@ -1,0 +1,150 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { homepageAnchors } from "../../config/navigation.ts";
+import partnerData from "../../content/partners.json" with { type: "json" };
+import { translate } from "../../i18n/translations.ts";
+import SectionHeading from "../ui/SectionHeading.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const eyebrow = translate(locale, "partnersEyebrow");
+const heading = translate(locale, "partnersHeading");
+const description = translate(locale, "partnersDescription");
+const pause = translate(locale, "partnersPause");
+const resume = translate(locale, "partnersResume");
+const partners = partnerData.filter(({ enabled }) => enabled).sort((a, b) => a.order - b.order);
+---
+
+{partners.length > 0 && (
+  <section class="partners" id={homepageAnchors.partners[locale]} aria-labelledby="partners-title" data-partners>
+    <div class="partners__layout">
+      <div class="partners__intro">
+        <SectionHeading id="partners-title" {eyebrow} {heading} />
+        <p lang={description.lang} dir={description.dir}>{description.text}</p>
+      </div>
+      <div class="partners__viewport" id="partners-logos" data-partners-viewport role="group" aria-labelledby="partners-title" tabindex="0">
+        <ul class="partners__list" data-partners-list role="list">
+          {partners.map(({ logo, name }) => (
+            <li><img src={logo} alt={name} loading="lazy" decoding="async" draggable="false" /></li>
+          ))}
+        </ul>
+      </div>
+      <button class="partners__motion" type="button" data-partners-motion aria-controls="partners-logos" hidden>
+        <span data-partners-pause lang={pause.lang} dir={pause.dir}>{pause.text}</span>
+        <span data-partners-resume lang={resume.lang} dir={resume.dir} hidden>{resume.text}</span>
+      </button>
+    </div>
+  </section>
+)}
+
+<style>
+  .partners {
+    position: relative;
+    background: var(--color-background-white);
+    color: var(--color-text-primary);
+    padding-block: calc(var(--section-padding-start) * 0.7) var(--section-padding-end);
+  }
+
+  .partners__layout {
+    display: grid;
+    gap: var(--section-heading-gap);
+    inline-size: var(--editorial-width);
+    margin-inline: auto;
+  }
+
+  .partners__intro {
+    display: grid;
+    align-items: baseline;
+    gap: var(--section-content-gap);
+  }
+
+  .partners__intro > p {
+    max-inline-size: 66ch;
+    font-size: var(--editorial-body);
+    line-height: 1.7;
+  }
+
+  .partners__intro > p:lang(ar) { line-height: 1.9; }
+
+  .partners__viewport {
+    --logo-cell: clamp(7.5rem, 15vw, 10.25rem);
+    --logo-gap: clamp(0.75rem, 2vw, 1.5rem);
+    --logo-height: clamp(4.5rem, 10vw, 6rem);
+    display: flex;
+    gap: var(--logo-gap);
+    min-inline-size: 0;
+    min-block-size: calc(var(--logo-height) + 0.5rem);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-text-secondary) transparent;
+  }
+
+  .partners__viewport[data-partners-marquee] { scrollbar-width: none; }
+  .partners__viewport[data-partners-draggable] { cursor: grab; }
+  .partners__viewport[data-partners-dragging] { cursor: grabbing; }
+
+  .partners__list {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--logo-gap);
+    inline-size: max-content;
+    min-inline-size: 100%;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    place-items: center;
+    flex: 1 0 var(--logo-cell);
+    min-inline-size: var(--logo-cell);
+  }
+
+  img {
+    inline-size: clamp(7.5rem, 16vw, 11rem);
+    max-inline-size: 100%;
+    block-size: var(--logo-height);
+    object-fit: contain;
+  }
+
+  .partners__motion {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: max(var(--editorial-gutter), (100% - var(--editorial-max-width)) / 2);
+    min-block-size: var(--control-size);
+    padding-inline: 0.25rem;
+    color: var(--color-brand-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  .partners__motion:not(:focus-visible) {
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+
+  .partners__motion:focus-visible { outline-offset: -2px; }
+
+  @media (min-width: 48rem) {
+    .partners__intro {
+      grid-template-columns: minmax(0, 45fr) minmax(0, 50fr);
+      gap: 5%;
+    }
+  }
+
+</style>
+
+<script>
+  import { enhancePartners } from "../../scripts/partners.ts";
+
+  for (const section of document.querySelectorAll<HTMLElement>("[data-partners]")) {
+    enhancePartners(section);
+  }
+</script>

@@ -1,0 +1,52 @@
+---
+import type { CareersCopy } from "../../i18n/careers.ts";
+import JobOpeningItem from "./JobOpeningItem.astro";
+
+interface Props { text: CareersCopy }
+const { text } = Astro.props;
+---
+<section class="careers-band careers-openings" aria-labelledby="openings-title" data-job-openings>
+  <div class="careers-wrap careers-prose">
+    <h2 id="openings-title">{text.openings}</h2>
+    <p>{text.openingsIntro}</p>
+    <ul class="careers-job-list" role="list" hidden></ul>
+    <div class="careers-empty careers-editorial" data-jobs-empty hidden>
+      <h3>{text.empty}</h3>
+      <p>{text.emptyCopy}</p>
+    </div>
+    <p role="status" data-jobs-status data-error={text.unavailable}>{text.checkingAvailability}</p>
+    <a class="careers-link" href="#career-application" data-general-application>{text.general}</a>
+    <template>
+      <JobOpeningItem job={{ id: "", title: "", department: "", location: "", employmentType: "", description: "" }} {text} />
+    </template>
+  </div>
+</section>
+
+<script>
+  import { listOpenJobs } from "../../services/recruitment.ts";
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-job-openings]")) {
+    const list = root.querySelector<HTMLUListElement>("ul")!;
+    const status = root.querySelector<HTMLElement>("[data-jobs-status]")!;
+    const empty = root.querySelector<HTMLElement>("[data-jobs-empty]")!;
+    const item = root.querySelector<HTMLTemplateElement>("template")!;
+    void listOpenJobs().then(jobs => {
+      for (const job of jobs) {
+        const li = item.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        for (const key of ["id", "title", "department", "location", "employmentType", "description"] as const) {
+          const target = li.querySelector<HTMLElement>(`[data-job-value="${key}"]`)!;
+          target.textContent = job[key] ?? "";
+          if (job[key] == null) (target.closest("dd")?.parentElement ?? target).hidden = true;
+        }
+        const link = li.querySelector<HTMLAnchorElement>("[data-career-job]")!;
+        link.dataset.careerJob = job.id;
+        link.dataset.jobTitle = job.title;
+        link.setAttribute("aria-label", `${link.textContent?.trim()} ${job.title}`);
+        list.append(li);
+      }
+      status.hidden = true;
+      list.hidden = jobs.length === 0;
+      empty.hidden = jobs.length !== 0;
+    }, () => { status.textContent = status.dataset.error ?? ""; });
+  }
+</script>

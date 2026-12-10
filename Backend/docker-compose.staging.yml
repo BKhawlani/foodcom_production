@@ -1,0 +1,13 @@
+name: foodcom-v2-staging
+services:
+  api:
+    environment:
+      APP_ENV: staging
+      FORWARDED_ALLOW_IPS: ${TRUSTED_PROXY_IPS:?Set exact trusted proxy addresses}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--no-access-log", "--limit-concurrency", "32"]
+  worker:
+    environment:
+      APP_ENV: staging
+  migrate:
+    environment:
+      APP_ENV: staging

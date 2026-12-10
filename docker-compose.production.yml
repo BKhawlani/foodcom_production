@@ -1,0 +1,198 @@
+name: foodcom-production
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend: &backend
+  image: foodcom-v2/backend:production
+  pull_policy: never
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging: *logging
+
+x-backend-env: &backend-env
+  APP_ENV: production
+  APP_NAME: ${APP_NAME:-FOODCOM Recruitment}
+  APP_VERSION: ${APP_VERSION:-2.0.0}
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
+  DASHBOARD_PUBLIC_ORIGIN: https://${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
+  CAREERS_ALLOWED_ORIGIN: https://${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
+  REPORTING_TIMEZONE: ${REPORTING_TIMEZONE:-Asia/Riyadh}
+
+x-static: &static
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=16m,mode=1777
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging: *logging
+  mem_limit: 64m
+  networks: [frontends]
+  healthcheck:
+    test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
+    interval: 20s
+    timeout: 3s
+    retries: 3
+
+services:
+  nginx:
+    image: nginx:1.30.9-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
+      ADMIN_HOST: ${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
+      NGINX_ENVSUBST_FILTER: '^(PUBLIC_HOST|ADMIN_HOST)$'
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./production/nginx/edge.conf.template:/etc/nginx/templates/foodcom.conf.template:ro
+      - ./production/nginx/includes:/etc/nginx/foodcom:ro
+      - type: bind
+        source: ${TLS_CERTS_DIR:-./certs}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /etc/nginx/conf.d:size=1m
+      - /var/cache/nginx:size=32m
+      - /run:size=1m
+    security_opt: [no-new-privileges:true]
+    networks:
+      ingress: {}
+      frontends: {}
+      api_proxy:
+        ipv4_address: ${NGINX_PROXY_IP:-172.30.240.2}
+    depends_on:
+      website: { condition: service_healthy }
+      admin: { condition: service_healthy }
+      api: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8081/health]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+    mem_limit: 192m
+    logging: *logging
+
+  website:
+    <<: *static
+    build: ./Foodcom_website
+
+  admin:
+    <<: *static
+    build: ./ATS_system
+
+  api:
+    <<: *backend
+    build: ./Backend
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      FORWARDED_ALLOW_IPS: ${NGINX_PROXY_IP:-172.30.240.2}
+      CAREERS_MODE: ${CAREERS_MODE:-off}
+      PRIVACY_NOTICE_VERSION: ${PRIVACY_NOTICE_VERSION:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      AI_MODE: ${AI_MODE:-off}
+      LOGIN_LIMIT: ${LOGIN_LIMIT:-8}
+      CAREERS_LIMIT: ${CAREERS_LIMIT:-5}
+    command: [uvicorn, "app.main:app", --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log, --limit-concurrency, "32"]
+    volumes: ["private_files:/data/private"]
+    networks: [api_proxy, database, outbound]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/database', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1536m
+
+  worker:
+    <<: *backend
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      DATABASE_URL: ${WORKER_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL in .env.production}}
+      AI_MODE: ${AI_MODE:-off}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-}
+      NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      WORKER_CONCURRENCY: "1"
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-2}
+      JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-300}
+    command: [python, -m, app.workers.resume_worker]
+    volumes: ["private_files:/data/private"]
+    networks: [database, outbound]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 180s
+    healthcheck:
+      test: [CMD, python, -m, scripts.worker_health]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+    cpus: 1.0
+    mem_limit: 1024m
+
+  migrate:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL in .env.production}}
+    command: [alembic, upgrade, head]
+    networks: [database]
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 256m
+
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.production}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    command: [postgres, -c, shared_buffers=128MB, -c, max_connections=40]
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 4s
+      retries: 12
+    shm_size: 128m
+    mem_limit: 1024m
+    logging: *logging
+
+networks:
+  ingress: {}
+  frontends:
+    internal: true
+  api_proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${API_PROXY_SUBNET:-172.30.240.0/28}
+          ip_range: ${API_PROXY_ADDRESS_POOL:-172.30.240.8/29}
+  database:
+    internal: true
+  outbound: {}
+
+volumes:
+  postgres_data: {}
+  private_files: {}

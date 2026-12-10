@@ -1,0 +1,32 @@
+---
+import { ChevronDown } from "@lucide/astro";
+import FieldMessageSpace from "./FieldMessageSpace.astro";
+
+interface Props {
+  name: "nationality" | "country";
+  label: string;
+  placeholder: string;
+  invalidMessage: string;
+  residence?: boolean;
+}
+const { name, label, placeholder, invalidMessage, residence } = Astro.props;
+const id = `career-${name}`;
+---
+
+<div class="careers-field" data-region-field={name}>
+  <label id={`${id}-label`} for={id}>{label}</label>
+  <div class="careers-region">
+    <input id={id} type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"
+      aria-controls={`${id}-choices`} aria-describedby={`${residence ? "careers-residence " : ""}${id}-error`}
+      autocomplete="off" placeholder={placeholder} />
+    <ChevronDown class="careers-region__chevron" aria-hidden="true" size={16} />
+    <input type="hidden" {name} />
+    <div class="careers-region__popup" hidden>
+      <ul id={`${id}-choices`} role="listbox" aria-labelledby={`${id}-label`} tabindex="-1"></ul>
+      <p data-region-empty role="status" hidden></p>
+    </div>
+  </div>
+  <FieldMessageSpace messages={[invalidMessage]}>
+    <p class="careers-error" id={`${id}-error`} data-region-error hidden></p>
+  </FieldMessageSpace>
+</div>

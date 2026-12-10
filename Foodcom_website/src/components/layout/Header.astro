@@ -1,0 +1,112 @@
+---
+import { company } from "../../config/company.ts";
+import type { Locale } from "../../config/locales.ts";
+import { localePath } from "../../i18n/routes.ts";
+import { translate } from "../../i18n/translations.ts";
+import LanguageSwitcher from "./LanguageSwitcher.astro";
+import MobileNavigation from "./MobileNavigation.astro";
+import Navigation from "./Navigation.astro";
+import "../../styles/header.css";
+
+interface Props {
+  locale: Locale;
+  pagePath: `/${string}`;
+  variant?: "default" | "original" | "floating";
+}
+
+const { locale, pagePath, variant = "default" } = Astro.props;
+const skip = translate(locale, "skipToContent");
+const floating = variant === "floating";
+const idSuffix = floating ? "-floating" : "";
+---
+
+<header
+  class:list={["site-header", variant !== "default" && `site-header--${variant}`]}
+  data-header-state={variant === "original" ? "TOP_TRANSPARENT" : floating ? "floating-hidden" : "top"}
+  role={variant === "original" ? "banner" : floating ? "presentation" : undefined}
+  inert={floating}
+>
+  <div class="site-header__rail">
+    <a class="site-header__skip" href={variant === "original" ? "#home-main-start" : "#main-content"} lang={skip.lang} dir={skip.dir}>{skip.text}</a>
+    <a class="site-header__brand" href={localePath(locale)} translate="no">
+      <img {...company.logo} alt={locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin} fetchpriority="high" />
+    </a>
+    <Navigation locale={locale} pagePath={pagePath} desktop />
+    <LanguageSwitcher locale={locale} pagePath={pagePath} idSuffix={idSuffix} />
+    <MobileNavigation locale={locale} pagePath={pagePath} idSuffix={idSuffix} />
+  </div>
+</header>
+
+<script>
+  import { trackHeaderScroll } from "../../scripts/header-scroll.ts";
+  import { trackHomeHeader } from "../../scripts/home-header-state.ts";
+
+  const disclosures = document.querySelectorAll<HTMLDetailsElement>(".site-header details");
+  const desktop = window.matchMedia("(min-width: 64rem)");
+
+  for (const disclosure of disclosures) {
+    const trigger = disclosure.querySelector("summary");
+    const heroMain = disclosure.closest(".site-header--original")?.closest("main[tabindex]");
+    let touchingLink = false;
+
+    if (heroMain) {
+      document.addEventListener("pointerdown", (event) => {
+        const link = event.target instanceof Element && event.target.closest("a[href]");
+        touchingLink = !desktop.matches && event.pointerType === "touch" && Boolean(link && disclosure.contains(link));
+      }, { capture: true, passive: true });
+      document.addEventListener("pointercancel", () => { touchingLink = false; }, { passive: true });
+    }
+
+    disclosure.addEventListener("keydown", (event) => {
+      touchingLink = false;
+      if (event.key === "Escape" && disclosure.open) {
+        event.preventDefault();
+        trigger?.focus();
+        disclosure.open = false;
+      }
+    });
+
+    document.addEventListener("focusin", (event) => {
+      // Touch can focus the enclosing main before it activates the link. Closing
+      // the disclosure at that point would expose the Hero to the pending tap.
+      if (touchingLink && event.target === heroMain) return;
+      if (event.target instanceof Node && !disclosure.contains(event.target)) {
+        disclosure.open = false;
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      touchingLink = false;
+      if (!disclosure.open || !(event.target instanceof Element)) return;
+      if (!disclosure.contains(event.target)) {
+        if (disclosure.matches(":focus-within")) trigger?.focus();
+        disclosure.open = false;
+      } else if (event.target.closest("a") && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        if (desktop.matches) {
+          trigger?.focus();
+          disclosure.open = false;
+        } else {
+          // Let the native anchor activate before closing and inactivating its panel.
+          requestAnimationFrame(() => { disclosure.open = false; });
+        }
+      }
+    });
+  }
+
+  desktop.addEventListener("change", () => {
+    for (const disclosure of disclosures) disclosure.open = false;
+  });
+  window.addEventListener("pagehide", () => {
+    if (!desktop.matches) for (const disclosure of disclosures) disclosure.open = false;
+  });
+
+  const original = document.querySelector<HTMLElement>(".site-header--original");
+  const floating = document.querySelector<HTMLElement>(".site-header--floating");
+  const hero = document.querySelector<HTMLElement>("[data-home-hero]");
+  if (original && floating && hero) {
+    trackHomeHeader(original, floating, hero, desktop);
+  } else {
+    const header = document.querySelector<HTMLElement>(".site-header");
+    if (header) trackHeaderScroll(header);
+  }
+</script>

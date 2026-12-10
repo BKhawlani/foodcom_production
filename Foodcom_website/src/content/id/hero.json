@@ -1,0 +1,36 @@
+{
+  "labels": {
+    "carousel": "Tayangan slide Foodcom",
+    "previous": "Slide sebelumnya",
+    "next": "Slide berikutnya",
+    "pause": "Jeda tayangan slide",
+    "play": "Putar tayangan slide"
+  },
+  "slides": {
+    "slide-01": {
+      "eyebrow": "Foodcom, Perusahaan Katering",
+      "heading": "Dari Makkah, kami wujudkan keunggulan",
+      "description": "Dengan visi yang besar dan kemampuan operasional yang terintegrasi, kami menghadirkan layanan katering yang memadukan standar layanan tinggi dengan keramahtamahan yang tulus."
+    },
+    "slide-02": {
+      "eyebrow": "Produksi dan operasional",
+      "heading": "Dari persiapan hingga pengiriman",
+      "description": "Kami mengoordinasikan produksi, pengemasan, dan distribusi sesuai kebutuhan dan jadwal setiap layanan."
+    },
+    "slide-03": {
+      "eyebrow": "Katering haji dan umrah",
+      "heading": "Melayani jemaah dengan sepenuh hati",
+      "description": "Kami menyediakan katering haji dan umrah dengan menu serta jadwal pengiriman yang disesuaikan dengan kebutuhan jemaah."
+    },
+    "slide-04": {
+      "eyebrow": "Tim kami",
+      "heading": "Keahlian dari dapur hingga lapangan",
+      "description": "Tim pengolahan, pengemasan, dan pelayanan bekerja sama di setiap tahap penyediaan makanan."
+    },
+    "slide-05": {
+      "eyebrow": "Mutu dan keamanan pangan",
+      "heading": "Perhatian di setiap tahap",
+      "description": "Keamanan pangan dimulai saat bahan diterima dan berlanjut selama persiapan hingga penyajian."
+    }
+  }
+}

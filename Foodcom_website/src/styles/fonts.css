@@ -1,0 +1,16 @@
+/* Set --font-arabic-web and --font-latin-web when their licensed local WOFF2 faces are available. */
+@font-face {
+  font-family: "Alexandria";
+  src: url("/fonts/Alexandria/Alexandria-VariableFont_wght.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/Alexandria,Manrope/Manrope/Manrope-VariableFont_wght.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}

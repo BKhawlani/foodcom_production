@@ -1,0 +1,19 @@
+node_modules/
+dist/
+dist-server/
+.npm/
+playwright-report/
+output/
+test-results*/
+/pass
+/season code
+test-results/
+*.local
+.env*
+!.env.example
+credentials/
+secrets/
+*credentials*.json
+*service-account*.json
+*service_account*.json
+*foodcom-ats-47ed4e6b38bc.json*

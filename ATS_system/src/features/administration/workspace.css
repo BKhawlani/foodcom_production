@@ -1,0 +1,75 @@
+.admin-workspace {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.admin-intro, .admin-toolbar, .admin-pages, .admin-actions, .admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.admin-intro, .admin-toolbar {
+  justify-content: space-between;
+}
+
+.admin-intro h1, .admin-intro p { margin-block: 0 .25rem; }
+.admin-toolbar, .admin-pages { padding: .875rem 1rem; }
+.admin-pages { justify-content: flex-end; }
+.admin-pages [role="status"] { margin-inline-end: auto; }
+
+.admin-panel {
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.admin-grid {
+  border-collapse: collapse;
+  inline-size: 100%;
+  table-layout: fixed;
+}
+
+.admin-grid th, .admin-grid td {
+  padding: .75rem 1rem;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  border-block-end: 1px solid var(--border, #dce4e2);
+}
+
+.admin-grid th { font-weight: 650; }
+.admin-grid td:first-child { font-weight: 600; }
+.admin-grid td:last-child .button { max-inline-size: 100%; }
+.admin-grid .admin-subtext, .admin-subtext { display: block; font-size: .875rem; font-weight: 400; }
+.admin-tag {
+  display: inline-block;
+  padding: .15rem .5rem;
+  margin: .125rem;
+  border: 1px solid var(--border, #dce4e2);
+  border-radius: 1rem;
+  font-size: .8125rem;
+}
+.admin-error { color: var(--danger, #9b2626); }
+.admin-form, .admin-loading, .admin-section { display: grid; gap: 1rem; min-inline-size: 0; }
+.admin-form fieldset { border: 1px solid var(--border, #dce4e2); border-radius: .5rem; padding: .875rem; min-inline-size: 0; }
+.admin-form-actions { justify-content: flex-end; }
+.admin-section { padding: 1rem; }
+.admin-loading { padding: 1rem; }
+.admin-form textarea { width: 100%; resize: vertical; min-block-size: 6rem; padding: .5rem; border-radius: .5rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border, #dce4e2); }
+.admin-form textarea:focus-visible { outline: 2px solid var(--primary, #36655a); }
+.admin-details { display: grid; gap: .5rem; overflow-wrap: anywhere; }
+.admin-details dt { font-weight: 600; }
+.admin-details dd { margin: 0 0 .5rem; }
+.admin-metadata { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+
+@media (max-width: 850px) {
+  .admin-grid, .admin-grid tbody { display: block; }
+  .admin-grid thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-grid tbody tr { display: grid; gap: .35rem; padding: .75rem 1rem; border-block-end: 1px solid var(--border, #dce4e2); }
+  .admin-grid td { display: grid; grid-template-columns: minmax(6rem, 30%) minmax(0, 1fr); gap: .5rem; padding: .25rem 0; border: 0; }
+  .admin-grid td::before { content: attr(data-label); font-weight: 650; }
+}

@@ -1,0 +1,36 @@
+{
+  "labels": {
+    "carousel": " slayt gösterisi",
+    "previous": "Önceki slayt",
+    "next": "Sonraki slayt",
+    "pause": "Slayt gösterisini duraklat",
+    "play": "Slayt gösterisini başlat"
+  },
+  "slides": {
+    "slide-01": {
+      "eyebrow": "Foodcom Yemek Hizmetleri",
+      "heading": "Mekke’den mükemmellik sunuyoruz",
+      "description": "İddialı bir vizyon ve entegre operasyon altyapımızla, yüksek hizmet kalitesini içten misafirperverlikle buluşturan yemek hizmetleri sunuyoruz."
+    },
+    "slide-02": {
+      "eyebrow": "Üretim ve operasyon",
+      "heading": "Hazırlıktan teslimata",
+      "description": "Üretim, paketleme ve dağıtımı her hizmetin gereksinimlerine ve takvimine göre koordine ediyoruz."
+    },
+    "slide-03": {
+      "eyebrow": "Hac ve umre ikram hizmetleri",
+      "heading": "Hac ve umre yolcularına özenli hizmet",
+      "description": "Hac ve umre ziyaretçileri için menüleri ve teslimat saatlerini ihtiyaçlarına göre planlıyoruz."
+    },
+    "slide-04": {
+      "eyebrow": "Çalışanlarımız",
+      "heading": "Mutfaktan sahaya uzanan deneyim",
+      "description": "Mutfak, paketleme ve servis ekiplerimiz yemek hizmetinin her aşamasında birlikte çalışıyor."
+    },
+    "slide-05": {
+      "eyebrow": "Kalite ve gıda güvenliği",
+      "heading": "Her aşamada özen",
+      "description": "Gıda güvenliği malzemeler teslim alındığında başlar, hazırlık ve servis boyunca devam eder."
+    }
+  }
+}

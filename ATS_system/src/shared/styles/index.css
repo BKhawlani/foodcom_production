@@ -1,0 +1,41 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./ui.css";
+@import "./shell.css";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-line: var(--border);
+}
+
+html { min-block-size: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: var(--weight-body) var(--text-body)/var(--line) var(--font-en);
+}
+:lang(ar) { font-family: var(--font-ar); }
+:lang(en) { font-family: var(--font-en); }
+button:enabled, select:enabled { cursor: pointer; }
+::selection { color: var(--active-ink); background: var(--active-bg); }
+:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+:where(a, button, input, select, [tabindex]) { scroll-margin-block: calc(var(--topbar) + var(--space-2)); }
+:where(h1, h2, h3) { line-height: 1.35; }
+svg { flex: none; }
+[dir="rtl"] .directional { transform: scaleX(-1); }
+body:has(dialog[open]) { overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

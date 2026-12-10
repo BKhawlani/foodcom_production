@@ -1,0 +1,220 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { aboutAnchors } from "../../config/navigation.ts";
+import { translate } from "../../i18n/translations.ts";
+import SectionHeading from "../ui/SectionHeading.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const eyebrow = translate(locale, "aboutEyebrow");
+const heading = translate(locale, "aboutHeading");
+const paragraphs = (["aboutIntroduction", "aboutCommitment", "aboutAmbition"] as const)
+  .map((key) => translate(locale, key));
+const photos = [
+  { id: "02", alt: "aboutPlatingAlt", desktop: [1199, 672], mobile: [480, 269] },
+  { id: "01", alt: "aboutImageAlt", desktop: [564, 564], mobile: [480, 480] },
+  { id: "03", alt: "aboutSpicesAlt", desktop: [1200, 1626], mobile: [1200, 1626] },
+] as const;
+---
+
+<section class="about" aria-labelledby="about-title" data-about>
+  <div class="about__layout" id={aboutAnchors[locale]} tabindex="-1" data-about-target>
+    <div class="about__copy">
+      <SectionHeading id="about-title" {eyebrow} {heading} variant="editorial" />
+      <div class="about__body">
+        {paragraphs.map(({ text, lang, dir }) => <p lang={lang} dir={dir}>{text}</p>)}
+      </div>
+    </div>
+    <div class="about__gallery">
+      {photos.map(({ id, alt, desktop, mobile }) => {
+        const imageAlt = translate(locale, alt);
+        const path = `/images/about/about-${id}`;
+
+        return (
+          <picture class="about__media">
+            <source media={id === "02" ? "(max-width: 32rem)" : "(max-width: 47.99rem)"} srcset={`${path}-mobile.webp`} width={mobile[0]} height={mobile[1]} />
+            <img
+              src={`${path}-desktop.webp`}
+              width={desktop[0]}
+              height={desktop[1]}
+              alt={imageAlt.text}
+              lang={imageAlt.lang}
+              dir={imageAlt.dir}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
+        );
+      })}
+    </div>
+  </div>
+</section>
+
+<style>
+  .about {
+    display: grid;
+    align-items: start;
+    padding-block: var(--section-padding-start) var(--section-padding-end);
+    color: var(--color-text-primary);
+    background: var(--color-background-white);
+  }
+
+  .about__layout {
+    display: grid;
+    gap: var(--section-heading-gap);
+    inline-size: var(--editorial-width);
+    margin-inline: auto;
+  }
+
+  .about__layout:focus-visible {
+    outline-offset: 0.5rem;
+  }
+
+  .about__copy {
+    min-inline-size: 0;
+  }
+
+  .about__body {
+    display: grid;
+    gap: var(--editorial-detail-gap);
+    max-inline-size: 78ch;
+    margin-block-start: var(--section-content-gap);
+    font-size: var(--editorial-body);
+    line-height: 1.7;
+  }
+
+  .about__body p:lang(ar) {
+    line-height: 1.9;
+  }
+
+  .about__body p:first-child {
+    font-weight: 550;
+  }
+
+  .about__gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--editorial-grid-gap);
+  }
+
+  .about__media {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    aspect-ratio: 1;
+    border-radius: 1rem;
+  }
+
+  .about__media:first-child {
+    grid-column: span 2;
+    aspect-ratio: 16 / 9;
+  }
+
+  .about__media img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .about__media:first-child img {
+    object-position: center 56%;
+  }
+
+  @media (min-width: 48rem) {
+    .about__copy {
+      display: grid;
+      grid-template-columns: minmax(0, 45fr) minmax(0, 50fr);
+      gap: 5%;
+      align-items: start;
+    }
+
+    .about__body {
+      margin-block-start: 0;
+    }
+
+    .about__gallery {
+      grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+      grid-template-rows: clamp(10rem, 20vw, 23rem);
+    }
+
+    .about__media,
+    .about__media:first-child {
+      grid-column: auto;
+      aspect-ratio: auto;
+      border-radius: 1.375rem;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .about__media img {
+      transition: transform 450ms var(--interaction-ease);
+    }
+
+    .about__media:hover img {
+      transform: scale(1.03);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .about__layout[data-reveal]:not(:target, :focus-within) {
+      animation: about-reveal 360ms var(--interaction-ease) both;
+    }
+
+    @keyframes about-reveal {
+      from { opacity: 0.84; transform: translateY(0.375rem); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+</style>
+
+<script>
+  const section = document.querySelector<HTMLElement>("[data-about]");
+  const target = section?.querySelector<HTMLElement>("[data-about-target]");
+  const original = document.querySelector<HTMLElement>(".site-header:not(.site-header--floating)");
+  const floating = document.querySelector<HTMLElement>(".site-header--floating");
+
+  if (section && target && original) {
+    const navLinks = document.querySelectorAll<HTMLAnchorElement>(".site-header [data-about-link]");
+    const languageLinks = document.querySelectorAll<HTMLAnchorElement>(".site-header [data-about-anchor]");
+    let active: boolean | undefined;
+    let frame = 0;
+
+    const updateNavigation = () => {
+      frame = 0;
+      const { top, bottom } = section.getBoundingClientRect();
+      const header = floating?.dataset.headerState === "floating" ? floating : original;
+      const readingLine = header.offsetHeight + 12;
+      const inSection = top <= readingLine && bottom > readingLine;
+      if (active === inSection) return;
+      active = inSection;
+
+      for (const link of navLinks) {
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+      for (const link of languageLinks) link.hash = active ? (link.dataset.aboutAnchor ?? "") : "";
+    };
+
+    const scheduleUpdate = () => {
+      if (!frame) frame = requestAnimationFrame(updateNavigation);
+    };
+
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("pageshow", scheduleUpdate);
+    scheduleUpdate();
+
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(([entry]) => {
+        if (!entry?.isIntersecting) return;
+        target.toggleAttribute("data-reveal", true);
+        observer.disconnect();
+      }, { threshold: 0.12 });
+      observer.observe(target);
+    }
+  }
+</script>

@@ -1,0 +1,11 @@
+[
+  { "name": "Türkiye Diyanet Vakfı", "logo": "/images/partners/partner-01.webp", "order": 1, "enabled": true },
+  { "name": "Al-Riffa Al-Omrani Company", "logo": "/images/partners/partner-02.webp", "order": 2, "enabled": true },
+  { "name": "Al Rajhi", "logo": "/images/partners/partner-03.webp", "order": 3, "enabled": true },
+  { "name": "Yosr Al Mashaer", "logo": "/images/partners/partner-04.webp", "order": 4, "enabled": true },
+  { "name": "National Hajj Commission of Nigeria (NAHCON)", "logo": "/images/partners/partner-05.webp", "order": 5, "enabled": true },
+  { "name": "Kementerian Haji dan Umrah Republik Indonesia", "logo": "/images/partners/partner-06.webp", "order": 6, "enabled": true },
+  { "name": "Hajj and Umrah Sector, Ministry of Endowments and Guidance, Republic of Yemen", "logo": "/images/partners/partner-07.webp", "order": 7, "enabled": true },
+  { "name": "Albait Guests", "logo": "/images/partners/partner-08.webp", "order": 8, "enabled": true }
+  
+]

@@ -1,0 +1,66 @@
+---
+import type { translate } from "../../i18n/translations.ts";
+
+type LocalizedText = ReturnType<typeof translate>;
+
+interface Props {
+  id: string;
+  eyebrow: LocalizedText;
+  heading: LocalizedText;
+  variant?: "standard" | "editorial";
+}
+
+const { id, eyebrow, heading, variant = "standard" } = Astro.props;
+---
+
+<div class:list={["section-heading", { "section-heading--editorial": variant === "editorial" }]}>
+  <p class="section-heading__eyebrow">
+    <span lang={eyebrow.lang} dir={eyebrow.dir}>{eyebrow.text}</span>
+  </p>
+  <h2 id={id} lang={heading.lang} dir={heading.dir}>{heading.text}</h2>
+</div>
+
+<style>
+  .section-heading {
+    display: grid;
+    gap: min(0.75rem, var(--editorial-detail-gap));
+    min-inline-size: 0;
+  }
+
+  .section-heading__eyebrow {
+    display: none;
+    align-items: center;
+    gap: min(0.75rem, var(--editorial-detail-gap));
+    color: var(--color-text-secondary);
+    font-size: 0.9375rem;
+    font-weight: 650;
+  }
+
+  @media (min-width: 48rem) {
+    .section-heading__eyebrow { display: flex; }
+  }
+
+  .section-heading__eyebrow::before {
+    content: "";
+    flex: 0 0 var(--editorial-rule);
+    border-block-start: 2px solid var(--color-border-accent);
+  }
+
+  h2 {
+    color: var(--color-text-heading);
+    font-size: var(--editorial-heading);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.2;
+  }
+
+  .section-heading--editorial h2 {
+    font-size: var(--editorial-heading-large);
+    line-height: 1.17;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  h2:lang(ar) {
+    line-height: 1.55;
+  }
+</style>

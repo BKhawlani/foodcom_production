@@ -1,0 +1,9 @@
+---
+interface Props { messages: readonly string[] }
+const { messages } = Astro.props;
+---
+
+<div class="careers-message-space">
+  {messages.map((message) => <p class="careers-error careers-message-reserve" aria-hidden="true">{message}</p>)}
+  <slot />
+</div>

@@ -1,0 +1,23 @@
+---
+import { defaultLocale, localeInfo } from "../config/locales.ts";
+import { localePath } from "../i18n/routes.ts";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const destination = localePath(defaultLocale);
+---
+
+<BaseLayout locale={defaultLocale} showHeader={false}>
+  <Fragment slot="head">
+    <meta http-equiv="refresh" content={`0; url=${destination}`} />
+    <style is:inline>
+      /* Keep the static redirect fallback available to keyboard and assistive-technology users. */
+      .root-redirect-link:not(:focus) {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+    </style>
+  </Fragment>
+  <main>
+    <a class="root-redirect-link" href={destination}>{localeInfo[defaultLocale].label}</a>
+  </main>
+</BaseLayout>

@@ -1,0 +1,91 @@
+name: foodcom-v2-local
+
+x-app: &app
+  build: .
+  init: true
+  env_file: .env
+  volumes:
+    - private_files:/data/private
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [private_db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    mem_limit: 768m
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    networks: [private_db]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+
+  api:
+    <<: *app
+    restart: unless-stopped
+    networks: [private_db, edge]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/database',timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 1536m
+
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.resume_worker"]
+    networks: [private_db, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 180s
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.worker_health"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+
+networks:
+  private_db:
+    internal: true
+  edge:
+
+volumes:
+  postgres_data:
+  private_files:

@@ -1,0 +1,51 @@
+.login-page { min-block-size: 100dvh; }
+.login-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-block-size: var(--topbar);
+  padding-inline: var(--workspace-pad);
+  border-block-end: var(--border-width) solid var(--border);
+  background: var(--surface);
+}
+.login-main {
+  display: grid;
+  justify-items: center;
+  padding: clamp(var(--space-6), 8vh, 5rem) var(--workspace-pad) var(--space-10);
+}
+.login-panel {
+  display: grid;
+  gap: var(--space-5);
+  inline-size: min(100%, 27rem);
+  padding: var(--space-8);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  --control: 2.5rem;
+}
+.login-form { display: grid; gap: var(--space-4); }
+.login-form .choice { justify-self: start; }
+.login-form > .button { min-block-size: 44px; }
+.password-toggle { inline-size: 32px; min-block-size: 32px; }
+.login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--danger-bg);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+}
+.login-error svg { inline-size: 16px; block-size: 16px; margin-block-start: 2px; }
+.demo-credentials { display: grid; gap: var(--space-2); }
+.demo-credentials h2 { font-size: var(--text-body); font-weight: var(--weight-strong); }
+.demo-credentials p { color: var(--ink-secondary); font-size: var(--text-table); }
+.demo-credentials dl { display: grid; gap: var(--space-2); font-size: var(--text-table); }
+.demo-credentials dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.demo-credentials dt { color: var(--ink-secondary); }
+.demo-credentials dd { min-inline-size: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+  .login-panel { padding: var(--space-5); }
+}

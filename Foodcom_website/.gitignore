@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+design/
+docs/
+# Build output
+dist/
+.astro/
+
+# Cache
+.cache/
+.npm-cache/
+.wrangler/
+
+# Environment and secrets
+/session_code
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Testing and diagnostics
+playwright-report/
+test-results/
+coverage/
+diagnostics/
+*.har
+*.log
+
+# Local AI skills
+.agents/
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini

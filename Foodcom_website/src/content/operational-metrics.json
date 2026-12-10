@@ -1,0 +1,8 @@
+[
+  { "id": "central-kitchens", "value": 3, "label": "metricKitchens" },
+  { "id": "daily-meals", "value": 90000, "suffix": "+", "label": "metricDailyMeals" },
+  { "id": "hajj-pilgrims", "value": 30000, "suffix": "+", "label": "metricPilgrims", "detail": "metricHajjSeason" },
+  { "id": "continuous-operation", "value": "24/7", "label": "metricContinuity" },
+  { "id": "employees", "value": 500, "suffix": "+", "label": "metricEmployees" },
+  { "id": "kitchen-area", "value": 2500, "label": "metricKitchenArea", "unit": "metricAreaUnit", "unitPower": 2, "spokenUnit": "metricAreaUnitSpoken" }
+]

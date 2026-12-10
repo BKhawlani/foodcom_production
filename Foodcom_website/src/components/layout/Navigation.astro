@@ -1,0 +1,35 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { navigation } from "../../config/navigation.ts";
+import { navigationPath } from "../../i18n/routes.ts";
+import { translate } from "../../i18n/translations.ts";
+
+interface Props {
+  locale: Locale;
+  pagePath: `/${string}`;
+  desktop?: boolean;
+}
+
+const { locale, pagePath, desktop = false } = Astro.props;
+const label = translate(locale, "mainNavigation");
+---
+
+<nav class:list={["site-navigation", { "site-navigation--desktop": desktop }]} aria-label={label.text}>
+  <ul>
+    {navigation.map(({ slug, label: key }) => {
+      const path = `/${slug}/` as const;
+      const item = translate(locale, key);
+      return (
+        <li>
+          <a
+            href={navigationPath(locale, slug)}
+            data-about-link={slug === "about" ? "" : undefined}
+            aria-current={slug !== "about" && pagePath === path ? "page" : undefined}
+          >
+            <bdi lang={item.lang} dir={item.dir}>{item.text}</bdi>
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+</nav>

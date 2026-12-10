@@ -1,0 +1,84 @@
+---
+import { defaultLocale, localeInfo, locales, type Locale } from "../config/locales.ts";
+import { company } from "../config/company.ts";
+import { indexingEnabled, publicPagePaths } from "../config/publication.ts";
+import { localeLinks, localePath } from "../i18n/routes.ts";
+import { translate } from "../i18n/translations.ts";
+import Header from "../components/layout/Header.astro";
+import Footer from "../components/layout/Footer.astro";
+import "../styles/global.css";
+
+type Message = Parameters<typeof translate>[1];
+
+interface Props {
+  locale: Locale;
+  pagePath?: `/${string}`;
+  titleKey?: Message;
+  descriptionKey?: Message;
+  showHeader?: boolean;
+  overlayHeader?: boolean;
+}
+
+const { locale, pagePath = "/", titleKey = company.nameKey, descriptionKey = "aboutIntroduction", showHeader = true, overlayHeader = false } = Astro.props;
+const title = translate(locale, titleKey);
+const description = translate(locale, descriptionKey);
+const name = translate(locale, company.nameKey);
+const { direction } = localeInfo[locale];
+const site = company.siteUrl;
+const canonical = new URL(localePath(locale, pagePath), site).href;
+const defaultAlternate = new URL(localePath(defaultLocale, pagePath), site).href;
+const indexable = indexingEnabled && showHeader && publicPagePaths.some((path) => path === pagePath);
+const socialLocales = { ar: "ar_SA", en: "en_US", tr: "tr_TR", id: "id_ID" } satisfies Record<Locale, string>;
+const socialImage = new URL("/images/brand/logo.png", site).href;
+const organization = showHeader && pagePath === "/" ? JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": `${site}/#organization`,
+  name: company.name.en,
+  legalName: company.name.ar,
+  alternateName: [company.logoLabel.latin, company.logoLabel.ar],
+  url: `${site}/`,
+  logo: socialImage,
+  email: company.contact.email,
+}).replaceAll("<", "\\u003c") : undefined;
+---
+
+<!doctype html>
+<html lang={locale} dir={direction}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {!indexable && <meta name="robots" content="noindex, follow" />}
+    <link rel="icon" type="image/vnd.microsoft.icon" sizes="16x16 32x32 48x48" href="/images/favicon.ico?v=emblem-alpha" />
+    <title lang={title.lang} dir={title.dir}>{title.text}</title>
+    <link rel="canonical" href={canonical} />
+    {showHeader && <>
+      <meta name="description" content={description.text} />
+      <meta property="og:type" content="website" />
+      <meta property="og:title" content={title.text} />
+      <meta property="og:description" content={description.text} />
+      <meta property="og:url" content={canonical} />
+      <meta property="og:site_name" content={name.text} />
+      <meta property="og:image" content={socialImage} />
+      <meta property="og:image:type" content="image/png" />
+      <meta property="og:image:width" content="1448" />
+      <meta property="og:image:height" content="1086" />
+      <meta property="og:image:alt" content={locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin} />
+      <meta property="og:locale" content={socialLocales[locale]} />
+      {locales.filter((language) => language !== locale).map((language) => (
+        <meta property="og:locale:alternate" content={socialLocales[language]} />
+      ))}
+      {localeLinks(pagePath).map(({ locale: language, href }) => (
+        <link rel="alternate" hreflang={language} href={new URL(href, site).href} />
+      ))}
+      <link rel="alternate" hreflang="x-default" href={defaultAlternate} />
+    </>}
+    {organization && <script type="application/ld+json" is:inline set:html={organization} />}
+    <slot name="head" />
+  </head>
+  <body>
+    {showHeader && <Header locale={locale} pagePath={pagePath} variant={overlayHeader ? "floating" : "default"} />}
+    <slot />
+    {showHeader && <Footer locale={locale} pagePath={pagePath} />}
+  </body>
+</html>
