@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { management } from '../../data/management-api'
 import { Button, Input } from '../../shared/ui/controls'
 import { Brand, LanguageSwitch } from '../../app/shell'
-import { Issue } from './workspace'
+import { Issue, NewPasswordInput } from './workspace'
 
 export default function ResetAccount() {
   const { t } = useTranslation()
@@ -24,7 +24,7 @@ export default function ResetAccount() {
           )
         }}>
           <Input label={t('adminResetCode')} name="token" type="password" autoComplete="off" required minLength={64} maxLength={64} />
-          <Input label={t('password')} name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={256} />
+          <NewPasswordInput />
           <Issue error={error} />
           <Button variant="primary" type="submit" loading={state === 'pending'}>{t('adminSave')}</Button>
         </form>}

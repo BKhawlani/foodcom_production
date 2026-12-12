@@ -1,4 +1,5 @@
 export const careersApi = "/api/careers/apply";
+export const careersVerifyApi = "/api/careers/verify";
 export const careersConfigApi = "/api/careers/config";
 export const turnstileAction = "careers_apply";
 export const maxResumeBytes = 5_000_000;

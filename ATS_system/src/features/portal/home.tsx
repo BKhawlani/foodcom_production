@@ -1,9 +1,11 @@
-import { Briefcase, ShieldCheck } from 'lucide-react'
+import { Briefcase, Files, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { usePortalModules } from '../../app/permissions'
 import { buttonClass } from '../../shared/ui/controls'
 import { EmptyState } from '../../shared/ui/feedback'
+
+const moduleIcons = { ats: Briefcase, admin: ShieldCheck, content: Files }
 
 export function PortalHome() {
   const { t } = useTranslation()
@@ -12,7 +14,7 @@ export function PortalHome() {
     <div className="page-intro"><h1><bdi lang="en">FOODCOM</bdi> {t('portalName')}</h1></div>
     {modules.length ? <div className="portal-modules">
       {modules.map(module => {
-        const Icon = module.id === 'ats' ? Briefcase : ShieldCheck
+        const Icon = moduleIcons[module.id]
         return <section className="portal-module" key={module.id}>
           <Icon aria-hidden="true" />
           <h2>{t(module.label)}</h2>

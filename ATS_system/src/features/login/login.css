@@ -22,12 +22,13 @@
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  --control: 2.5rem;
+  --control: 2.75rem;
 }
 .login-form { display: grid; gap: var(--space-4); }
 .login-form .choice { justify-self: start; }
 .login-form > .button { min-block-size: 44px; }
-.password-toggle { inline-size: 32px; min-block-size: 32px; }
+.login-form .password-toggle { inline-size: var(--trailing-width); block-size: var(--control); }
+.login-form input[name="password"]::-ms-reveal { display: none; }
 .login-error {
   display: flex;
   align-items: flex-start;

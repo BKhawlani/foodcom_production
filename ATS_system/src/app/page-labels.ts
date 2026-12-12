@@ -2,7 +2,7 @@ import { useMatches } from 'react-router-dom'
 import type { MessageKey } from '../shared/i18n'
 
 const pageLabels: Partial<Record<string, MessageKey>> = {
-  portal: 'portalHome', 'ats-users': 'atsUsers',
+  portal: 'portalHome', content: 'portalContent', 'ats-users': 'atsUsers',
   dashboard: 'overview',
   candidates: 'candidates',
   candidate: 'candidate',

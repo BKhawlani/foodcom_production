@@ -10,11 +10,13 @@ x-backend: &backend
   image: foodcom-v2/backend:production
   pull_policy: never
   init: true
+  user: "10001:10001"
   read_only: true
   tmpfs:
-    - /tmp:size=64m,mode=1777
+    - /tmp:size=64m,mode=1777,nosuid,nodev,noexec
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
+  pids_limit: 128
   logging: *logging
 
 x-backend-env: &backend-env
@@ -25,16 +27,23 @@ x-backend-env: &backend-env
   DASHBOARD_PUBLIC_ORIGIN: https://${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
   CAREERS_ALLOWED_ORIGIN: https://${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
   REPORTING_TIMEZONE: ${REPORTING_TIMEZONE:-Asia/Riyadh}
+  AI_ACTIVE_QUEUE_LIMIT: ${AI_ACTIVE_QUEUE_LIMIT:-100}
+  AI_MAX_RUNS_PER_RESUME: ${AI_MAX_RUNS_PER_RESUME:-6}
+  AI_MAX_REQUESTS_PER_RESUME: ${AI_MAX_REQUESTS_PER_RESUME:-12}
 
 x-static: &static
   restart: unless-stopped
+  init: true
+  user: "101:101"
   read_only: true
   tmpfs:
-    - /tmp:size=16m,mode=1777
+    - /tmp:size=16m,mode=1777,nosuid,nodev,noexec
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
   logging: *logging
   mem_limit: 64m
+  cpus: 0.5
+  pids_limit: 64
   networks: [frontends]
   healthcheck:
     test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
@@ -44,15 +53,28 @@ x-static: &static
 
 services:
   nginx:
-    image: nginx:1.30.9-alpine
+    image: ghcr.io/nginx/nginx-unprivileged:1.30.9-alpine
     restart: unless-stopped
+    init: true
+    user: "101:101"
+    group_add: ["${TLS_READER_GID:-10443}"]
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
       ADMIN_HOST: ${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
-      NGINX_ENVSUBST_FILTER: '^(PUBLIC_HOST|ADMIN_HOST)$'
+      NGINX_ENVSUBST_FILTER: '^(PUBLIC_HOST|ADMIN_HOST|CAREERS_EDGE_[A-Z_]+)$'
+      CAREERS_EDGE_VERIFY_RATE: ${CAREERS_EDGE_VERIFY_RATE:-30r/m}
+      CAREERS_EDGE_UPLOAD_RATE: ${CAREERS_EDGE_UPLOAD_RATE:-24r/m}
+      CAREERS_EDGE_READ_RATE: ${CAREERS_EDGE_READ_RATE:-60r/m}
+      CAREERS_EDGE_VERIFY_BURST: ${CAREERS_EDGE_VERIFY_BURST:-12}
+      CAREERS_EDGE_UPLOAD_BURST: ${CAREERS_EDGE_UPLOAD_BURST:-12}
+      CAREERS_EDGE_READ_BURST: ${CAREERS_EDGE_READ_BURST:-20}
+      CAREERS_EDGE_CONNECTIONS: ${CAREERS_EDGE_CONNECTIONS:-12}
+      CAREERS_EDGE_UPLOAD_CONNECTIONS: ${CAREERS_EDGE_UPLOAD_CONNECTIONS:-4}
+      CAREERS_EDGE_UPLOAD_PER_IP: ${CAREERS_EDGE_UPLOAD_PER_IP:-2}
+      CAREERS_EDGE_BODY_TIMEOUT: ${CAREERS_EDGE_BODY_TIMEOUT:-10s}
     ports:
-      - "80:80"
-      - "443:443"
+      - "${EDGE_HTTP_PUBLISH:-80}:8080"
+      - "${EDGE_HTTPS_PUBLISH:-443}:8443"
     volumes:
       - ./production/nginx/edge.conf.template:/etc/nginx/templates/foodcom.conf.template:ro
       - ./production/nginx/includes:/etc/nginx/foodcom:ro
@@ -64,12 +86,12 @@ services:
           create_host_path: false
     read_only: true
     tmpfs:
-      - /etc/nginx/conf.d:size=1m
-      - /var/cache/nginx:size=32m
-      - /run:size=1m
+      - /etc/nginx/conf.d:size=1m,uid=101,gid=101,mode=0750,nosuid,nodev,noexec
+      - /tmp:size=64m,mode=1777,nosuid,nodev,noexec
     security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     networks:
-      ingress: {}
+      ingress: { gw_priority: 1 }
       frontends: {}
       api_proxy:
         ipv4_address: ${NGINX_PROXY_IP:-172.30.240.2}
@@ -83,6 +105,9 @@ services:
       timeout: 3s
       retries: 3
     mem_limit: 192m
+    cpus: 1.0
+    pids_limit: 64
+    stop_grace_period: 90s
     logging: *logging
 
   website:
@@ -106,10 +131,20 @@ services:
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       AI_MODE: ${AI_MODE:-off}
       LOGIN_LIMIT: ${LOGIN_LIMIT:-8}
-      CAREERS_LIMIT: ${CAREERS_LIMIT:-5}
-    command: [uvicorn, "app.main:app", --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log, --limit-concurrency, "32"]
+      CAREERS_LIMIT: ${CAREERS_LIMIT:-12}
+      CAREERS_VERIFY_LIMIT: ${CAREERS_VERIFY_LIMIT:-12}
+      CAREERS_VERIFY_SLOTS: ${CAREERS_VERIFY_SLOTS:-4}
+      CAREERS_UPLOAD_SLOTS: ${CAREERS_UPLOAD_SLOTS:-2}
+      CAREERS_PERMIT_SECONDS: ${CAREERS_PERMIT_SECONDS:-90}
+      CAREERS_UPLOAD_SECONDS: ${CAREERS_UPLOAD_SECONDS:-25}
+      CAREERS_PROCESSING_SECONDS: ${CAREERS_PROCESSING_SECONDS:-25}
+      CAREERS_STORAGE_MIN_FREE_MIB: ${CAREERS_STORAGE_MIN_FREE_MIB:-512}
+    command: [uvicorn, "app.main:app", --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log, --limit-concurrency, "32", --timeout-graceful-shutdown, "90"]
     volumes: ["private_files:/data/private"]
-    networks: [api_proxy, database, outbound]
+    networks:
+      api_proxy: {}
+      database: {}
+      outbound: { gw_priority: 1 }
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -118,6 +153,8 @@ services:
       timeout: 5s
       retries: 5
     mem_limit: 1536m
+    cpus: 1.5
+    stop_grace_period: 100s
 
   worker:
     <<: *backend
@@ -128,16 +165,20 @@ services:
       AI_MODE: ${AI_MODE:-off}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_DAILY_REQUESTS: ${GEMINI_DAILY_REQUESTS:-200}
       GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_MODEL: ${NVIDIA_MODEL:-}
+      NVIDIA_DAILY_REQUESTS: ${NVIDIA_DAILY_REQUESTS:-100}
       NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
       WORKER_CONCURRENCY: "1"
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-2}
       JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-300}
     command: [python, -m, app.workers.resume_worker]
     volumes: ["private_files:/data/private"]
-    networks: [database, outbound]
+    networks:
+      database: {}
+      outbound: { gw_priority: 1 }
     depends_on:
       migrate: { condition: service_completed_successfully }
     stop_grace_period: 180s
@@ -159,10 +200,19 @@ services:
     depends_on:
       db: { condition: service_healthy }
     mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 64
 
   db:
     image: postgres:17-bookworm
     restart: unless-stopped
+    user: "999:999"
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs:
+      - /var/run/postgresql:size=4m,uid=999,gid=999,mode=0775,nosuid,nodev,noexec
+      - /tmp:size=32m,mode=1777,nosuid,nodev,noexec
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.production}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
@@ -177,6 +227,9 @@ services:
       retries: 12
     shm_size: 128m
     mem_limit: 1024m
+    cpus: 1.0
+    pids_limit: 96
+    stop_grace_period: 60s
     logging: *logging
 
 networks:

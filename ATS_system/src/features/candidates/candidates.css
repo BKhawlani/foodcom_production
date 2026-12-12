@@ -82,7 +82,6 @@
 .candidate-filter-range legend, .candidate-visibility legend { font-weight: var(--weight-strong); }
 .candidate-filter-pair, .candidate-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); min-inline-size: 0; }
 .candidate-filter-pair input[type="date"] { font-size: var(--text-xs); padding-inline: var(--space-2); }
-.candidate-filter-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .candidate-width { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
 .candidate-width input { grid-column: 1 / -1; inline-size: 100%; min-block-size: 28px; accent-color: var(--active-ink); }
 .candidate-width output { color: var(--ink-secondary); }

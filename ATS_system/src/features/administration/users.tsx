@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Ellipsis, UserPlus } from 'lucide-react'
@@ -7,15 +7,16 @@ import { useDemoSession } from '../../app/demo-session'
 import { atsManagement, management } from '../../data/management-api'
 import type { AdminUser, UserInput } from '../../data/management-api'
 import { Button, Checkbox, Input } from '../../shared/ui/controls'
-import { Drawer, DropdownMenu } from '../../shared/ui/overlays'
-import { Confirm, DateText, Issue, ListHeader, ListSearch, ListState, Pages, useWork } from './workspace'
+import { Dialog, DropdownMenu } from '../../shared/ui/overlays'
+import { Confirm, DateText, Issue, ListHeader, ListSearch, ListState, NewPasswordInput, Pages, useWork } from './workspace'
 import type { MessageKey } from '../../shared/i18n'
 
-type Pane = { kind: 'create' } | { kind: 'view' | 'edit' | 'roles' | 'sessions'; id: string }
+type Pane = { kind: 'create' | 'link' } | { kind: 'view' | 'edit' | 'roles' | 'sessions'; id: string }
 type Reset = { token: string; expiry: string; userId: string }
 
 export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }) {
   const { t } = useTranslation()
+  const formId = useId()
   const [page, setPage] = useState(1)
   const [q, search] = useState('')
   const [pane, setPane] = useState<Pane | null>(null)
@@ -26,7 +27,8 @@ export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }
   const scoped = scope === 'ats'
   const api = scoped ? atsManagement : management
   const title = scoped ? 'atsUsers' : 'adminUsers'
-  const canCreate = scoped || can('admin.users.create')
+  const canLink = scoped && can('admin.users.read')
+  const canCreate = scoped ? canLink : can('admin.users.create')
   const canAssign = scoped || can('admin.roles.manage')
   const work = useWork('users')
   const optionQuery = useQuery({ queryKey: ['role-options', scope], queryFn: ({ signal }) => api.roleOptions(signal), retry: false })
@@ -93,7 +95,10 @@ export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }
 
   return <section className="admin-workspace">
     <ListHeader title={t(title)} description={t(scoped ? 'atsUsersBody' : 'adminUsersBody')} action={canCreate &&
-      <Button variant="primary" onClick={() => open({ kind: 'create' })}><UserPlus aria-hidden="true" />{t('adminCreateUser')}</Button>} />
+      <div className="admin-actions">
+        {canLink && <Button onClick={() => open({ kind: 'link' })}>{t('atsLinkAccount')}</Button>}
+        <Button variant="primary" onClick={() => open({ kind: 'create' })}><UserPlus aria-hidden="true" />{t('adminCreateUser')}</Button>
+      </div>} />
     {work.success && <p role="status">{t('adminSaved')}</p>}
     <div className="admin-panel">
       <div className="admin-toolbar"><ListSearch label={t('adminSearchUsers')} value={q} change={value => { search(value); setPage(1) }} /></div>
@@ -115,13 +120,30 @@ export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }
       {list.data && <Pages page={page} total={list.data.total} go={setPage} />}
     </div>
 
-    <Drawer open={!!pane} title={t(pane?.kind === 'create' ? 'adminCreateUser' : pane?.kind === 'edit' ? 'adminEdit' :
+    <Dialog open={!!pane} title={t(pane?.kind === 'link' ? 'atsLinkAccount' : pane?.kind === 'create' ? 'adminCreateUser' : pane?.kind === 'edit' ? 'adminEditUser' :
       pane?.kind === 'roles' ? 'adminAssignRoles' : pane?.kind === 'sessions' ? 'adminSessions' : 'adminView')}
+      protectChanges={!work.pending && (pane?.kind === 'create' || pane?.kind === 'edit' || pane?.kind === 'link')}
+      showCancel={pane?.kind === 'create' || pane?.kind === 'edit' || pane?.kind === 'link'}
+      footer={(pane?.kind === 'create' || pane?.kind === 'edit' || pane?.kind === 'link') &&
+        <Button type="submit" form={formId} variant="primary" loading={work.pending}
+          disabled={pane.kind === 'link' ? !roles.length : pane.kind === 'edit' && (!target || !canEdit(target))}>{t('adminSave')}</Button>}
       onClose={() => work.close(() => setPane(null))}>
       <Issue error={work.confirm ? undefined : work.error} />
-      {pane?.kind === 'create' && <UserForm key="create" roles={canAssign ? roles.filter(role =>
-        session?.roleIds?.includes('super-admin') || role.id !== 'super-admin') : []} pending={work.pending}
+      {pane?.kind === 'create' && <UserForm key="create" id={formId} roles={canAssign ? roles.filter(role =>
+        session?.roleIds?.includes('super-admin') || role.id !== 'super-admin') : []}
         onSubmit={form => void work.perform(() => api.createUser(form, work.csrf), () => setPane(null))} />}
+      {pane?.kind === 'link' && canLink && <form id={formId} className="admin-form" onSubmit={event => {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        const email = String(fields.get('email')).trim()
+        const roleId = String(fields.get('roleId'))
+        void work.perform(() => atsManagement.link({ email, roleId }, work.csrf), () => { search(email); setPage(1); setPane(null) })
+      }}>
+        <Input name="email" type="email" label={t('email')} required maxLength={254} />
+        <fieldset><legend>{t('adminRoles')}</legend><div className="admin-choices">
+          {roles.map(role => <label key={role.id}><input type="radio" required name="roleId" value={role.id} /> {role.name}</label>)}
+        </div></fieldset>
+      </form>}
       {!scoped && selectedId && <ListState pending={selected.isPending} error={selected.error} empty={false} retry={() => void selected.refetch()} />}
       {target && pane?.kind === 'view' && <dl className="admin-details">
         <dt>{t('adminName')}</dt><dd><bdi>{target.name}</bdi></dd><dt>{t('email')}</dt><dd><bdi dir="ltr">{target.email}</bdi></dd>
@@ -131,7 +153,8 @@ export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }
         <dt>{t('adminEffective')}</dt><dd>{target.permissions.length ?
           <ul>{target.permissions.map(permission => <li key={permission}><bdi dir="ltr">{permission}</bdi></li>)}</ul> : t('adminNoPermissions')}</dd>
       </dl>}
-      {target && pane?.kind === 'edit' && canEdit(target) && <UserForm key={target.id} user={target} roles={[]} pending={work.pending}
+      {target && pane?.kind === 'edit' && canEdit(target) && <UserForm key={target.id} id={formId} user={target} roles={[]}
+        canChangeEmail={!scoped || canLink}
         onSubmit={({ name, email }) => void work.perform(() => api.updateUser(target.id, { name, email }, work.csrf), () => setPane(null))} />}
       {target && pane?.kind === 'roles' && canManage(target) && <div className="admin-form">
         <p><bdi>{target.name}</bdi></p>
@@ -157,10 +180,10 @@ export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }
             {t('adminRevoke')}</Button>
         </section>)}
       </div>}
-    </Drawer>
+    </Dialog>
 
     <Confirm work={work} />
-    <Drawer open={!!reset} title={t('adminReset')} onClose={() => work.close(() => setReset(null))}>
+    <Dialog open={!!reset} title={t('adminReset')} onClose={() => work.close(() => setReset(null))}>
       <div className="admin-form"><p>{t('adminResetDelivery')}</p>
         {reset && <><DateText value={reset.expiry} /><Button variant="primary" onClick={() => {
           const clipboard = navigator.clipboard
@@ -174,25 +197,27 @@ export default function Users({ scope = 'global' }: { scope?: 'ats' | 'global' }
         {copied && <p role="status">{t(copied === 'ok' ? 'adminCopied' : 'adminCopyFailed')}</p>}
         <Issue error={work.error} />
       </div>
-    </Drawer>
+    </Dialog>
   </section>
 }
 
-function UserForm({ user, roles, pending, onSubmit }: { user?: AdminUser; roles: { id: string; name: string }[];
-  pending: boolean; onSubmit: (value: UserInput) => void }) {
+function UserForm({ id, user, roles, onSubmit, canChangeEmail = true }: { id: string; user?: AdminUser;
+  roles: { id: string; name: string }[]; canChangeEmail?: boolean;
+  onSubmit: (value: UserInput) => void }) {
   const { t } = useTranslation()
-  return <form className="admin-form" onSubmit={event => {
+  return <form id={id} className="admin-form" onSubmit={event => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     onSubmit({ name: String(data.get('name')).trim(), email: String(data.get('email')).trim(),
       password: String(data.get('password') ?? ''), roleIds: data.getAll('roles').map(String) })
   }}>
     <Input name="name" label={t('adminName')} required maxLength={150} defaultValue={user?.name} />
-    <Input name="email" type="email" label={t('email')} required maxLength={254} defaultValue={user?.email} />
-    {!user && <Input name="password" type="password" autoComplete="new-password" label={t('password')} required minLength={12} maxLength={256} />}
+    <Input name="email" type="email" label={t('email')} required maxLength={254} defaultValue={user?.email} readOnly={!canChangeEmail} />
+    {!user && <NewPasswordInput />}
     {!!roles.length && <fieldset><legend>{t('adminRoles')}</legend>
-      {roles.map(role => <Checkbox name="roles" label={role.name} key={role.id} value={role.id} />)}
+      <div className="admin-choices">
+        {roles.map(role => <Checkbox name="roles" label={role.name} key={role.id} value={role.id} />)}
+      </div>
     </fieldset>}
-    <div className="admin-form-actions"><Button variant="primary" type="submit" loading={pending}>{t('adminSave')}</Button></div>
   </form>
 }

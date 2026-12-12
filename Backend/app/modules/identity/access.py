@@ -20,13 +20,17 @@ router = APIRouter(tags=["Sessions"])
 hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 dummy_hash = hasher.hash(token_hex(32))
 SUPER = "super-admin"
+IDENTITY_LOCK = "identity-admin"
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 256
+NewPassword = Annotated[SecretStr, Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)]
 
 CATALOG = {
     "ats.candidates.read", "ats.candidates.update", "ats.applications.read", "ats.applications.update",
     "ats.jobs.read", "ats.jobs.create", "ats.jobs.update", "ats.jobs.delete",
     "ats.resumes.view", "ats.resumes.download", "ats.ai.read", "ats.ai.retry", "ats.reports.read", "ats.users.manage",
     "admin.users.read", "admin.users.create", "admin.users.update", "admin.users.disable",
-    "admin.roles.manage", "admin.sessions.manage", "admin.audit.read", "admin.settings.manage",
+    "admin.roles.read", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read", "admin.settings.manage",
 }
 VIEWER = {"ats.candidates.read", "ats.applications.read", "ats.jobs.read",
           "ats.resumes.view", "ats.ai.read", "ats.reports.read"}
@@ -43,20 +47,24 @@ class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class MutationReceipt(Body):
+    id: str
+
+
 class Login(Body):
     email: EmailStr
-    password: Annotated[SecretStr, Field(min_length=1, max_length=256)]
+    password: Annotated[SecretStr, Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)]
     remember: bool
 
 
 class PasswordChange(Body):
-    current: Annotated[SecretStr, Field(min_length=1, max_length=256)]
-    password: Annotated[SecretStr, Field(min_length=12, max_length=256)]
+    current: Annotated[SecretStr, Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)]
+    password: NewPassword
 
 
 class PasswordReset(Body):
     token: Annotated[SecretStr, Field(min_length=64, max_length=64)]
-    password: Annotated[SecretStr, Field(min_length=12, max_length=256)]
+    password: NewPassword
 
 
 def verify(value: SecretStr, hashed: str):
@@ -77,6 +85,11 @@ def rights(db, user_id, *, effective=True):
     return role_ids, values
 
 
+def can_manage_target(db, actor, user_id):
+    assigned, grants = rights(db, user_id, effective=False)
+    return SUPER in actor["roles"] or (SUPER not in assigned and grants <= actor["permissions"])
+
+
 def token_for(request):
     key = get_settings().cookie
     raw = [pair.strip().split("=", 1)[1] for pair in request.headers.get("cookie", "").split(";")
@@ -94,10 +107,14 @@ def identity(request, db):
     raw = token_for(request)
     if not raw:
         return None
+    # Hold a consistent authorization view through the protected database operation.
+    advisory(db, IDENTITY_LOCK, shared=True)
     row = one(db, select(
         sessions.c.id.label("session_id"), sessions.c.expires_at, users.c.id, users.c.email, users.c.name,
+        users.c.security_version,
     ).join(users, sessions.c.user_id == users.c.id).where(
         sessions.c.token_hash == digest(raw), sessions.c.revoked_at.is_(None),
+        sessions.c.security_version == users.c.security_version,
         sessions.c.expires_at > now(), users.c.active, users.c.deleted_at.is_(None),
     ))
     if row:
@@ -194,8 +211,10 @@ def login(body: Login, request: Request, response: Response, db: DB):
         audit(db, request, "auth.login_failed", "user", user["id"] if user else None)
         db.commit()
         raise Problem(401, "UNAUTHENTICATED")
+    advisory(db, IDENTITY_LOCK, shared=True)
     active = one(db, select(users).where(users.c.id == user["id"]).with_for_update())
-    if not active["active"] or active["deleted_at"] or active["password_hash"] != hashed:
+    if (not active or not active["active"] or active["deleted_at"] or active["password_hash"] != hashed
+            or active["security_version"] != user["security_version"]):
         raise Problem(401, "UNAUTHENTICATED")
     previous = token_for(request)
     if previous:
@@ -203,7 +222,8 @@ def login(body: Login, request: Request, response: Response, db: DB):
     raw, session_id = token_hex(32), new_id()
     seconds = 8 * 3600
     expires = now() + timedelta(seconds=seconds)
-    db.execute(sessions.insert().values(id=session_id, user_id=user["id"], token_hash=digest(raw), expires_at=expires))
+    db.execute(sessions.insert().values(id=session_id, user_id=user["id"], token_hash=digest(raw), expires_at=expires,
+                                        security_version=active["security_version"]))
     values = {"last_login_at": now()}
     if hasher.check_needs_rehash(hashed):
         values["password_hash"] = hasher.hash(body.password.get_secret_value())
@@ -236,17 +256,28 @@ def revoke_all(db, user_id):
                .values(revoked_at=now()))
 
 
+def invalidate_security(db, affected_users):
+    """Advance the security version and revoke credentials under the identity write lock."""
+    db.execute(update(users).where(users.c.id.in_(affected_users))
+               .values(security_version=users.c.security_version + 1))
+    revoked_at = now()
+    db.execute(update(sessions).where(sessions.c.user_id.in_(affected_users), sessions.c.revoked_at.is_(None))
+               .values(revoked_at=revoked_at))
+    db.execute(update(password_reset_tokens).where(password_reset_tokens.c.user_id.in_(affected_users),
+               password_reset_tokens.c.used_at.is_(None), password_reset_tokens.c.revoked_at.is_(None))
+               .values(revoked_at=revoked_at))
+
+
 def set_password(db, user_id, password):
     db.execute(update(users).where(users.c.id == user_id)
                .values(password_hash=hasher.hash(password.get_secret_value()), updated_at=now()))
-    revoke_all(db, user_id)
-    db.execute(update(password_reset_tokens).where(password_reset_tokens.c.user_id == user_id,
-               password_reset_tokens.c.used_at.is_(None)).values(revoked_at=now()))
+    invalidate_security(db, [user_id])
 
 
 @router.post("/api/account/password", status_code=204)
-def change_password(body: PasswordChange, actor: Actor, request: Request, db: DB):
-    advisory(db, "identity-admin")
+def change_password(body: PasswordChange, request: Request, db: DB):
+    advisory(db, IDENTITY_LOCK)
+    actor = current(request, db)
     user = one(db, select(users).where(users.c.id == actor["id"], users.c.active).with_for_update())
     if not user or not verify(body.current, user["password_hash"]):
         raise Problem(401, "UNAUTHENTICATED")
@@ -262,15 +293,28 @@ def redeem_reset(body: PasswordReset, request: Request, db: DB):
         db.commit()
         raise Problem(429, "RATE_LIMITED")
     db.commit()
-    advisory(db, "identity-admin")
-    token = one(db, select(password_reset_tokens).join(users).where(
+    advisory(db, IDENTITY_LOCK)
+    token = one(db, select(password_reset_tokens).join(users, password_reset_tokens.c.user_id == users.c.id).where(
         password_reset_tokens.c.token_hash == digest(body.token.get_secret_value()),
         password_reset_tokens.c.expires_at > now(), password_reset_tokens.c.used_at.is_(None),
         password_reset_tokens.c.revoked_at.is_(None), users.c.active, users.c.deleted_at.is_(None),
+        password_reset_tokens.c.security_version == users.c.security_version,
     ).with_for_update(of=password_reset_tokens))
-    if not token:
+    if not token or not reset_issuer_authorized(db, token):
         raise Problem(400, "INVALID_RESET_TOKEN")
     db.execute(update(password_reset_tokens).where(password_reset_tokens.c.id == token["id"]).values(used_at=now()))
     set_password(db, token["user_id"], body.password)
-    audit(db, request, "auth.password_reset", "user", token["user_id"], token["user_id"])
+    audit(db, request, "auth.password_reset", "user", token["user_id"], token["user_id"], issuerId=token["issuer_id"])
     db.commit()
+
+
+def reset_issuer_authorized(db, token):
+    issuer_id = token["issuer_id"]
+    issuer = db.scalar(select(users.c.id).where(users.c.id == issuer_id, users.c.active,
+                       users.c.deleted_at.is_(None), users.c.security_version == token["issuer_security_version"]))
+    if not issuer:
+        return False
+    role_ids, grants = rights(db, issuer)
+    return "admin.users.update" in grants and can_manage_target(
+        db, {"roles": role_ids, "permissions": grants}, token["user_id"],
+    )

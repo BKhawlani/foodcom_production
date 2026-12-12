@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { json } from './http-dashboard'
 
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/)
+const receipt = z.strictObject({ id: key })
+const mutation = <T extends z.ZodType>(detail: T) => z.union([detail, receipt])
 const instant = z.iso.datetime({ offset: true })
 const text = z.string().nullable()
 const names = z.array(z.string())
@@ -59,10 +61,12 @@ export const atsManagement = {
   users: (number: number, q: string, signal: AbortSignal) => json(search(atsUsersPath, number, q), page(atsUser), { signal }),
   roleOptions: (signal: AbortSignal) => json(atsUsersPath + '/role-options', z.array(option), { signal }),
   createUser: (body: UserInput, csrf: string | undefined) => json(atsUsersPath, atsUser, secured(csrf, 'POST', body)),
+  link: (body: { email: string; roleId: string }, csrf: string | undefined) =>
+    json(atsUsersPath + '/link', z.undefined(), secured(csrf, 'POST', body)),
   updateUser: (id: string, body: Pick<AdminUser, 'name' | 'email'>, csrf: string | undefined) =>
     json(atsUserPath(id), atsUser, secured(csrf, 'PATCH', body)),
   assign: (id: string, roleId: string, present: boolean, csrf: string | undefined) =>
-    json(`${atsUserPath(id)}/roles/${segment(roleId)}`, atsUser, secured(csrf, present ? 'PUT' : 'DELETE')),
+    json(`${atsUserPath(id)}/roles/${segment(roleId)}`, mutation(atsUser), secured(csrf, present ? 'PUT' : 'DELETE')),
   access: (id: string, enabled: boolean, csrf: string | undefined) =>
     json(atsUserPath(id) + '/access', atsUser, secured(csrf, 'PUT', { enabled })),
 }
@@ -70,11 +74,11 @@ export const atsManagement = {
 export const management = {
   users: (number: number, q: string, signal: AbortSignal) => json(search('/api/admin/users', number, q), page(user), { signal }),
   user: (id: string, signal: AbortSignal) => json(userPath(id), user, { signal }),
-  createUser: (body: UserInput, csrf: string | undefined) => json('/api/admin/users', user, secured(csrf, 'POST', body)),
+  createUser: (body: UserInput, csrf: string | undefined) => json('/api/admin/users', mutation(user), secured(csrf, 'POST', body)),
   updateUser: (id: string, body: Pick<AdminUser, 'name' | 'email'>, csrf: string | undefined) =>
-    json(userPath(id), user, secured(csrf, 'PATCH', body)),
+    json(userPath(id), mutation(user), secured(csrf, 'PATCH', body)),
   userState: (id: string, action: 'activate' | 'deactivate' | 'delete', csrf: string | undefined) =>
-    json(action === 'delete' ? userPath(id) : userPath(id) + '/' + action, user, secured(csrf, action === 'delete' ? 'DELETE' : 'POST')),
+    json(action === 'delete' ? userPath(id) : userPath(id) + '/' + action, mutation(user), secured(csrf, action === 'delete' ? 'DELETE' : 'POST')),
   sessions: (id: string, signal: AbortSignal) => json(userPath(id) + '/sessions', z.array(session), { signal }),
   revoke: (id: string, sessionId: string | undefined, csrf: string | undefined) =>
     json(userPath(id) + (sessionId ? `/sessions/${segment(sessionId)}` : '/revoke-sessions'), z.undefined(),
@@ -84,26 +88,27 @@ export const management = {
     json(userPath(id) + '/reset-password', z.undefined(), secured(csrf, 'DELETE')),
   redeem: (token: string, password: string) => json('/api/account/reset-password', z.undefined(),
     { method: 'POST', body: JSON.stringify({ token, password }) }, false),
-  roleOptions: (signal: AbortSignal) => json('/api/admin/role-options', z.array(option), { signal }),
+  roleOptions: (signal: AbortSignal, assignedOnly = false) =>
+    json('/api/admin/role-options' + (assignedOnly ? '?assignedOnly=true' : ''), z.array(option), { signal }),
   roles: (number: number, q: string, signal: AbortSignal) => json(search('/api/admin/roles', number, q), page(role), { signal }),
   role: (id: string, signal: AbortSignal) => json(`/api/admin/roles/${segment(id)}`, role, { signal }),
   catalog: (signal: AbortSignal) => json('/api/admin/permissions', z.array(z.object({ id: z.string(), description: z.string() })), { signal }),
   saveRole: (id: string | undefined, body: RoleInput, csrf: string | undefined) =>
-    json(id ? `/api/admin/roles/${segment(id)}` : '/api/admin/roles', role, secured(csrf, id ? 'PATCH' : 'POST', body)),
+    json(id ? `/api/admin/roles/${segment(id)}` : '/api/admin/roles', mutation(role), secured(csrf, id ? 'PATCH' : 'POST', body)),
   assign: (id: string, roleId: string, present: boolean, csrf: string | undefined) =>
     json(`${userPath(id)}/roles/${segment(roleId)}`, z.undefined(), secured(csrf, present ? 'PUT' : 'DELETE')),
   audit: (number: number, signal: AbortSignal) => json(search('/api/admin/audit-logs', number), page(audit), { signal }),
   jobs: (signal: AbortSignal) => json('/api/v1/jobs', z.array(job), { signal }),
   saveJob: (id: string | undefined, body: JobInput, csrf: string | undefined) =>
-    json(id ? `/api/v1/jobs/${segment(id)}` : '/api/v1/jobs', job, secured(csrf, id ? 'PATCH' : 'POST', body)),
+    json(id ? `/api/v1/jobs/${segment(id)}` : '/api/v1/jobs', mutation(job), secured(csrf, id ? 'PATCH' : 'POST', body)),
   jobState: (id: string, action: 'activate' | 'close' | 'delete', csrf: string | undefined) =>
-    json(`/api/v1/jobs/${segment(id)}` + (action === 'delete' ? '' : `/${action}`), job, secured(csrf, action === 'delete' ? 'DELETE' : 'POST')),
+    json(`/api/v1/jobs/${segment(id)}` + (action === 'delete' ? '' : `/${action}`), mutation(job), secured(csrf, action === 'delete' ? 'DELETE' : 'POST')),
   candidate: (id: string, signal: AbortSignal) => json(`/api/v1/candidates/${segment(id)}`, candidate, { signal }),
   correctCandidate: ({ id, ...values }: OperationalCandidate, csrf: string | undefined) =>
-    json(`/api/v1/candidates/${segment(id)}`, candidate, secured(csrf, 'PATCH', values)),
+    json(`/api/v1/candidates/${segment(id)}`, mutation(candidate), secured(csrf, 'PATCH', values)),
   application: (id: string, signal: AbortSignal) => json(`/api/v1/applications/${segment(id)}`, application, { signal }),
   updateApplication: (id: string, body: { status?: string; notes?: string | null }, csrf: string | undefined) =>
-    json(`/api/v1/applications/${segment(id)}`, application, secured(csrf, 'PATCH', body)),
+    json(`/api/v1/applications/${segment(id)}`, mutation(application), secured(csrf, 'PATCH', body)),
   history: (id: string, signal: AbortSignal) => json(`/api/v1/applications/${segment(id)}/history`, z.array(history), { signal }),
   retry: (id: string, csrf: string | undefined) => json(`/api/v1/ai-tasks/${segment(id)}/retry`,
     z.object({ id: key, status: z.literal('pending') }), secured(csrf, 'POST')),

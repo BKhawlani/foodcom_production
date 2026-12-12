@@ -16,6 +16,9 @@
 !tests/**
 **/.env*
 **/.dev.vars*
+**/.git
+**/.git/**
+**/.aws/**
 **/credentials/**
 **/secrets/**
 **/private/**
@@ -24,5 +27,11 @@
 **/*.pdf
 **/*.key
 **/*.pem
+**/*.crt
+**/*.cer
 **/*.pfx
 **/*.p12
+**/*.dump
+**/*.sql
+**/*.backup
+**/*.bak

@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint,
+    BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, ForeignKeyConstraint,
     Index, Integer, MetaData, String, Table, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -35,6 +35,7 @@ def history():
 users = table("users", identifier(), string("email", 254, required=True, unique=True),
               string("name", 150, required=True), string("password_hash", 512, required=True),
               Column("active", Boolean, nullable=False, server_default=text("true")),
+              Column("security_version", BigInteger, nullable=False, server_default=text("0")),
               instant("deleted_at"), instant("last_login_at"), *history())
 roles = table("roles", identifier(), string("name", 100, required=True, unique=True),
               Column("system", Boolean, nullable=False, server_default=text("false")), *history())
@@ -49,13 +50,21 @@ module_access_revocations = table(
 )
 sessions = table("sessions", identifier(), ref("user_id", "users.id"), 
                  string("token_hash", 64, required=True, unique=True),
+                 Column("security_version", BigInteger, nullable=False, server_default=text("0")),
                  instant("expires_at", True), instant("revoked_at"), instant("created_at", True, True))
 password_reset_tokens = table("password_reset_tokens", identifier(), ref("user_id", "users.id"),
+                              ref("issuer_id", "users.id", optional=True),
+                              Column("security_version", BigInteger), Column("issuer_security_version", BigInteger),
                               string("token_hash", 64, required=True, unique=True),
                               instant("expires_at", True), instant("used_at"), instant("revoked_at"),
                               instant("created_at", True, True))
 rate_buckets = table("rate_buckets", identifier(), instant("window_at", True),
                      Column("hits", Integer, nullable=False))
+careers_permits = table("careers_permits", identifier(), string("submission_id", 36, required=True),
+                        string("body_hash", 64, required=True), instant("expires_at", True), instant("used_at"))
+ai_provider_days = table("ai_provider_days", identifier("provider"), Column("day", Date, primary_key=True),
+                         Column("requests", Integer, nullable=False))
+ai_provider_cooldowns = table("ai_provider_cooldowns", identifier("provider"), instant("until", True))
 candidates = table("candidates", identifier(), string("name", 150, required=True),
                    string("email", 254), string("phone", 30), string("country", 120),
                    string("nationality", 120), string("city", 120),
@@ -70,6 +79,7 @@ resumes = table("resumes", identifier(), ref("candidate_id", "candidates.id"),
                 string("sha256", 64, required=True), Column("size", BigInteger, nullable=False),
                 Column("pages", Integer, nullable=False), string("legacy_drive_id", 255),
                 string("storage_state", required=True, server_default="ready"),
+                instant("ai_waiting_at"), Column("ai_requests", Integer, nullable=False, server_default="0"),
                 instant("uploaded_at", True, True), UniqueConstraint("id", "candidate_id"),
                 CheckConstraint("size > 0 AND pages > 0", name="resume_positive_size"))
 applications = table("applications", identifier(), ref("candidate_id", "candidates.id"),
@@ -83,6 +93,8 @@ applications = table("applications", identifier(), ref("candidate_id", "candidat
 ai_jobs = table("ai_jobs", identifier(), ref("resume_id", "resumes.id"),
                 string("status", required=True), Column("attempts", Integer, nullable=False, server_default="0"),
                 Column("max_attempts", Integer, nullable=False, server_default="3"),
+                Column("deferred_attempts", Integer, nullable=False, server_default="0"),
+                Column("gemini_503s", Integer, nullable=False, server_default="0"),
                 string("error_code"), string("lease_token", 64), instant("lease_until"),
                 instant("next_retry_at"), instant("started_at"), instant("completed_at"), *history(),
                 CheckConstraint("status in ('pending','processing','retrying','completed','failed')",
@@ -122,11 +134,16 @@ Index("ix_app_date", applications.c.submitted_at.desc(), applications.c.id)
 Index("ix_app_resume", applications.c.resume_id)
 Index("ix_resumes_candidate", resumes.c.candidate_id)
 Index("ix_queue_due", ai_jobs.c.status, ai_jobs.c.next_retry_at)
+Index("ix_ai_waiting", resumes.c.ai_waiting_at, resumes.c.id, postgresql_where=resumes.c.ai_waiting_at.is_not(None))
+Index("ix_careers_permit_expiry", careers_permits.c.expires_at)
+Index("ix_rate_bucket_window", rate_buckets.c.window_at)
 Index("ix_queue_expired", ai_jobs.c.lease_until, postgresql_where=ai_jobs.c.status == "processing")
 Index("ix_queue_resume", ai_jobs.c.resume_id, ai_jobs.c.created_at.desc())
 Index("ix_queue_active_resume", ai_jobs.c.resume_id, unique=True,
       postgresql_where=ai_jobs.c.status.in_(["pending", "retrying", "processing"]))
 Index("ix_extraction_resume", resume_extractions.c.resume_id, resume_extractions.c.created_at.desc())
 Index("ix_sessions_user", sessions.c.user_id, sessions.c.expires_at)
+Index("ix_user_roles_role", user_roles.c.role_id)
+Index("ix_password_reset_user", password_reset_tokens.c.user_id)
 Index("ix_audit_date", audit_logs.c.created_at.desc())
 Index("ix_interview_assignment", interviews.c.interviewer_id, interviews.c.application_id)

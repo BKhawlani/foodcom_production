@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
 
 const locales = ["ar", "en", "tr", "id"];
 const pdfPath = "**/_careers/pdfjs/pdf.mjs";
@@ -27,6 +28,7 @@ function syntheticPdf(pageCount: number) {
 
 async function testServices(page: Page) {
   await page.route("**/api/careers/config", route => route.fulfill({ json: { siteKey: "test-public-key", mode: "synthetic" } }));
+  await page.route("**/api/careers/verify", route => route.fulfill({ json: { permit: "a".repeat(64) } }));
   await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", route => route.fulfill({
     contentType: "application/javascript",
     body: `let number=0,callback;
@@ -193,11 +195,19 @@ test("renders PNG pages and retries identical application bytes with one request
   await testServices(page);
   await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { value: false }));
   const posted: string[] = [];
+  const verified: { submission_id: string; body_sha256: string; turnstile_token: string }[] = [];
   const statuses = [0, 400, 401, 403, 409, 413, 422, 429, 502, 503, 200, 200];
+  const permit = (index: number) => index.toString(16).padStart(64, "0");
+  await page.route("**/api/careers/verify", route => {
+    verified.push(route.request().postDataJSON());
+    return route.fulfill({ json: { permit: permit(verified.length) } });
+  });
   await page.route("**/api/careers/apply", async route => {
     expect(route.request().method()).toBe("POST");
     expect(route.request().headers()["content-type"]).toBe("application/json");
+    expect(route.request().headers()["x-careers-permit"]).toBe(permit(verified.length));
     posted.push(route.request().postData()!);
+    expect(verified.at(-1)?.body_sha256).toBe(createHash("sha256").update(posted.at(-1)!).digest("hex"));
     const status = statuses[posted.length - 1]!;
     if (status === 0) return route.abort("failed");
     if (status !== 200) return route.fulfill({ status, json: { success: false } });
@@ -235,14 +245,14 @@ test("renders PNG pages and retries identical application bytes with one request
   await expect(submit).toBeHidden();
   expect(posted).toHaveLength(statuses.length);
   const payloads = posted.map(value => JSON.parse(value) as {
-    application: { idempotency_key: string; email: string }; resume: string; page_images: string[]; turnstile_token: string;
+    application: { idempotency_key: string; email: string }; resume: string; page_images: string[];
   });
-  const extract = (raw: string) => raw.slice(0, raw.lastIndexOf(',"turnstile_token":'));
-  expect(new Set(posted.map(extract)).size).toBe(1);
-  expect(new Set(payloads.map(value => value.turnstile_token)).size).toBe(statuses.length);
+  expect(new Set(posted).size).toBe(1);
+  expect(new Set(verified.map(value => value.turnstile_token)).size).toBe(statuses.length);
   const first = payloads[0]!;
   expect(first.application.email).toBe("qa@example.test");
   expect(first.application.idempotency_key).toMatch(/^[\da-f-]{36}$/);
+  expect(verified.every(value => value.submission_id === first.application.idempotency_key)).toBe(true);
   expect(Buffer.from(first.resume.split(",")[1]!, "base64")).toEqual(syntheticPdf(2).buffer);
   expect(first.page_images).toHaveLength(2);
   for (const url of first.page_images) {
@@ -252,3 +262,28 @@ test("renders PNG pages and retries identical application bytes with one request
     expect(Math.abs(png.readUInt32BE(20) - 1650)).toBeLessThanOrEqual(1);
   }
 });
+
+for (const [locale, rateLimited, unavailable] of [
+  ["ar", "أُرسلت طلبات كثيرة", "خدمة التوظيف غير متاحة مؤقتًا"],
+  ["en", "Too many attempts", "Careers submissions are temporarily unavailable"],
+  ["tr", "Çok fazla deneme yapıldı", "İşe alım başvuruları geçici olarak kullanılamıyor"],
+  ["id", "Terlalu banyak percobaan", "Pengiriman lamaran sementara tidak tersedia"],
+]) {
+  test(`${locale} localizes verification limits without uploading`, async ({ page }) => {
+    await testServices(page);
+    let status = 429;
+    let uploads = 0;
+    await page.route("**/api/careers/verify", route => route.fulfill({ status, json: { success: false } }));
+    await page.route("**/api/careers/apply", route => { uploads++; return route.abort(); });
+    await page.goto(`/${locale}/careers/`);
+    await fill(page);
+    await page.locator("#career-resume").setInputFiles(syntheticPdf(1));
+    const form = page.locator("[data-careers-form]");
+    await form.locator("[type=submit]").click();
+    await expect(page.locator("[data-application-error]")).toContainText(rateLimited!);
+    status = 503;
+    await form.locator("[type=submit]").click();
+    await expect(page.locator("[data-application-error]")).toContainText(unavailable!);
+    expect(uploads).toBe(0);
+  });
+}

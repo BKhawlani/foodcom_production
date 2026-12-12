@@ -1,5 +1,5 @@
 import type { Locale } from "../config/locales.ts";
-import { careersApi, careersConfigApi, isRecord, isStoredApplication } from "./recruitment-contract.ts";
+import { careersApi, careersConfigApi, careersVerifyApi, isRecord, isStoredApplication } from "./recruitment-contract.ts";
 import { getTurnstileToken } from "./careers-turnstile.ts";
 import type { ResumeIssue } from "./resume-validation.ts";
 
@@ -46,7 +46,8 @@ export interface CareerApplication {
 export type SubmissionPhase = "preparing" | "verifying" | "submitting";
 const httpErrors = {
   400: "invalidRequest", 401: "unavailable", 403: "verificationFailed", 409: "conflict",
-  413: "requestTooLarge", 422: "invalidApplication", 429: "rateLimited", 502: "unavailable", 503: "unavailable",
+  408: "unavailable", 413: "requestTooLarge", 422: "invalidApplication", 429: "rateLimited",
+  502: "unavailable", 503: "unavailable", 504: "unavailable",
 } as const;
 type SubmissionError = typeof httpErrors[keyof typeof httpErrors] | "offline" | "failed";
 export type ApplicationOutcome =
@@ -79,7 +80,7 @@ export async function getRecruitmentService(container: HTMLElement): Promise<Rec
   if (!isRecord(settings) || typeof settings.siteKey !== "string" || !settings.siteKey.trim() ||
     (settings.mode !== "synthetic" && settings.mode !== "live")) return { kind: "unavailable" };
   const { siteKey } = settings;
-  let prepared: { key: string; body: string } | undefined;
+  let prepared: { key: string; body: string; digest: string } | undefined;
 
   const service: RecruitmentService = {
     mode: settings.mode,
@@ -90,9 +91,7 @@ export async function getRecruitmentService(container: HTMLElement): Promise<Rec
         const pdf = await import("./resume-pdf.ts");
         try {
           const documents = await pdf.prepareResume(application.resume);
-          prepared = {
-            key: attemptKey,
-            body: JSON.stringify({
+          const body = JSON.stringify({
               application: {
                 full_name: application.fullName, email: application.email, phone: application.phone,
                 nationality: application.nationality ?? "", country: application.country ?? "",
@@ -101,8 +100,9 @@ export async function getRecruitmentService(container: HTMLElement): Promise<Rec
                 idempotency_key: attemptKey,
               },
               file_name: application.resume.name, ...documents,
-            }),
-          };
+          });
+          const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+          prepared = { key: attemptKey, body, digest: Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, "0")).join("") };
         } catch (error) {
           if (error instanceof pdf.ResumeError) return { kind: "invalid-resume", issue: error.issue };
           return { kind: "rejected", message: "failed" };
@@ -112,12 +112,24 @@ export async function getRecruitmentService(container: HTMLElement): Promise<Rec
       let token: string;
       try { token = await getTurnstileToken(container, siteKey, application.locale); }
       catch { return { kind: "rejected", message: "verificationFailed" }; }
-      onProgress("submitting");
-      // The application bytes stay identical on retry. Turnstile tokens are single-use.
-      const body = prepared.body.slice(0, -1) + ',"turnstile_token":' + JSON.stringify(token) + "}";
+      // Retries use the same application bytes and a fresh Turnstile challenge and upload permit.
+      const { body, digest } = prepared;
+      const headers = { "Content-Type": "application/json", Accept: "application/json" };
       try {
+        const verification = await fetch(careersVerifyApi, {
+          method: "POST", headers, body: JSON.stringify({ submission_id: attemptKey, body_sha256: digest, turnstile_token: token }),
+          redirect: "error", signal: AbortSignal.timeout(20_000),
+        });
+        if (!verification.ok) {
+          return { kind: "rejected", message: httpErrors[verification.status as keyof typeof httpErrors] ?? "failed" };
+        }
+        const authorization: unknown = await verification.json().catch(() => undefined);
+        if (!isRecord(authorization) || typeof authorization.permit !== "string" || !/^[a-f0-9]{64}$/.test(authorization.permit)) {
+          return { kind: "rejected", message: "unavailable" };
+        }
+        onProgress("submitting");
         const response = await fetch(careersApi, {
-          method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+          method: "POST", headers: { ...headers, "X-Careers-Permit": authorization.permit },
           body, redirect: "error", signal: AbortSignal.timeout(70_000),
         });
         if (!response.ok) {

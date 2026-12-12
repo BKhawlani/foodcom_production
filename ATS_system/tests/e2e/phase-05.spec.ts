@@ -16,6 +16,26 @@ async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
+test('applicant filters open in a centered scrollable modal', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('foodcom.language', 'en'))
+  await page.setViewportSize({ width: 390, height: 540 })
+  await signIn(page, 'en')
+  await page.goto('/candidates')
+  const trigger = page.getByRole('button', { name: en.filters, exact: true })
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: en.filters })
+  await expect(dialog.getByRole('button', { name: en.close, exact: true })).toBeFocused()
+  const box = (await dialog.boundingBox())!
+  expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThan(2)
+  expect(Math.abs(box.y + box.height / 2 - 270)).toBeLessThan(2)
+  expect(await dialog.locator('.modal-content').evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
+  await expect(dialog.locator('.modal-footer').getByRole('button', { name: en.primary })).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
 for (const language of ['ar', 'en'] as const) {
   const copy = language === 'ar' ? ar : en
   const count = (value: number) => formatNumber(value, language)

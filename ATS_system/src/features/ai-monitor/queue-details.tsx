@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,7 +9,7 @@ import { formatDate, formatNumber, normalizeLanguage } from '../../shared/i18n'
 import type { AppLanguage, MessageKey } from '../../shared/i18n'
 import { Button } from '../../shared/ui/controls'
 import { ErrorState, StatusIndicator } from '../../shared/ui/feedback'
-import { Drawer } from '../../shared/ui/overlays'
+import { Dialog } from '../../shared/ui/overlays'
 import type { QueueDisplayRow } from './queue-model'
 
 export function candidateTaskUrl(owner: NonNullable<QueueDisplayRow['owner']>, scenario: MockDataScenario) {
@@ -36,10 +37,12 @@ export function QueueDetails({ row, scenario, admin, candidateLink = true, retry
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
+  const retryHelp = useId()
   const language = normalizeLanguage(i18n.resolvedLanguage)
   const unavailable = t('unavailable')
   const timestamp = (date: string | null) => <QueueTimestamp date={date} language={language} unavailable={unavailable} />
   const task = row?.task
+  const canRetry = admin && task?.status && canRetryTask(task.status)
   const owner = row?.owner
   const facts: [MessageKey, ReactNode][] = task ? [
     ['queueId', <bdi dir="ltr">{task.id}</bdi>],
@@ -58,11 +61,9 @@ export function QueueDetails({ row, scenario, admin, candidateLink = true, retry
   ] : []
 
   return (
-    <Drawer open={Boolean(task || loading || failed)} title={t('analysisDetails')} onClose={onClose}
-      footer={admin && task?.status && canRetryTask(task.status) ? <div className="queue-retry">
-        <p id="queue-retry-help">{t('queueRetryHelp')}</p>
-        <Button variant="primary" loading={retrying} aria-describedby="queue-retry-help" onClick={onRetry}>{t('queueRetryAction')}</Button>
-      </div> : undefined}>
+    <Dialog open={Boolean(task || loading || failed)} title={t('analysisDetails')} onClose={onClose}
+      footer={canRetry && <Button variant="primary" loading={retrying} aria-describedby={retryHelp}
+        onClick={onRetry}>{t('queueRetryAction')}</Button>}>
       {loading && <p role="status">{t('loading')}</p>}
       {failed && <div role="alert"><ErrorState title={t('queueError')} description={t('queueErrorBody')} onRetry={reload} /></div>}
       {task && <dl className="queue-detail-facts">
@@ -71,6 +72,7 @@ export function QueueDetails({ row, scenario, admin, candidateLink = true, retry
       {feedback && <p className="queue-retry-feedback" role={feedback === 'error' ? 'alert' : 'status'}>
         {t(feedback === 'error' ? 'queueRetryError' : 'queueRetrySuccess')}
       </p>}
-    </Drawer>
+      {canRetry && <p id={retryHelp} className="queue-retry-help">{t('queueRetryHelp')}</p>}
+    </Dialog>
   )
 }

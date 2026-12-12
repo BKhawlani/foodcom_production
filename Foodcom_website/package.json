@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@lucide/astro": "1.84.0",
-    "astro": "7.4.13",
+    "astro": "7.4.14",
     "express": "5.2.1",
     "pdfjs-dist": "6.5.438"
   },

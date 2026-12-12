@@ -85,11 +85,15 @@ test('synthetic Careers receipt, candidate record, and private PDF', async ({ pa
   expect(receipt).toMatchObject({ success: true, status: 'RECEIVED' })
   await expect(page.getByText(receipt.application_id, { exact: true })).toBeVisible()
   if (process.env.FOODCOM_E2E_FIXTURE_WIDGET === '1') {
-    const repeated = await page.evaluate(async payload => {
-      const response = await fetch('/api/careers/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload })
-      return { status: response.status, receipt: await response.json() }
-    }, response.request().postData()!)
-    expect(repeated).toEqual({ status: 200, receipt })
+    const permit = await response.request().headerValue('x-careers-permit')
+    expect(permit).toMatch(/^[a-f0-9]{64}$/)
+    const repeated = await page.evaluate(async ({ body, permit }) => {
+      const response = await fetch('/api/careers/apply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Careers-Permit': permit! }, body,
+      })
+      return { status: response.status, result: await response.json() }
+    }, { body: response.request().postData()!, permit })
+    expect(repeated).toEqual({ status: 403, result: { success: false, code: 'verification' } })
   }
 
   if (!adminEmail || !adminPassword) return
@@ -146,6 +150,7 @@ test('synthetic Careers receipt, candidate record, and private PDF', async ({ pa
 
 test('live administrative workflows enforce Viewer permissions and revoke sessions', async ({ page, browser }) => {
   test.skip(!adminEmail || !adminPassword, 'A disposable local Super Admin was not supplied')
+  expect(['localhost', '127.0.0.1']).toContain(new URL(ats).hostname)
   const suffix = randomUUID().slice(0, 8)
   const name = `Synthetic Viewer ${suffix}`
   const email = `viewer-${suffix}@example.com`
@@ -168,6 +173,7 @@ test('live administrative workflows enforce Viewer permissions and revoke sessio
 
   const viewer = await browser.newPage({ baseURL: ats })
   await english(viewer)
+  let roleId: string | undefined
   try {
     await signIn(viewer, email, password)
     expect((await data(viewer, '/api/dashboard/overview')).status).toBe(200)
@@ -182,7 +188,12 @@ test('live administrative workflows enforce Viewer permissions and revoke sessio
     const roleName = `Synthetic Role ${suffix}`
     await roleDialog.locator('[name=name]').fill(roleName)
     await roleDialog.getByRole('checkbox', { name: 'ats.jobs.read', exact: true }).check()
+    const created = page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/admin/roles')
     await roleDialog.getByRole('button', { name: 'Save changes', exact: true }).click()
+    const result = await created
+    expect(result.status()).toBe(201)
+    roleId = (await result.json()).data.id
     await expect(roleDialog).not.toBeVisible()
     const entries = await data(page, `/api/admin/roles?q=${encodeURIComponent(roleName)}`)
     const role = entries.payload.data.items[0]
@@ -233,8 +244,10 @@ test('live administrative workflows enforce Viewer permissions and revoke sessio
       await data(page, `/api/v1/jobs/${job.id}`, 'DELETE')
     }
   } finally {
-    await viewer.close()
-    await data(page, `/api/admin/users/${user.id}`, 'DELETE')
+    try {
+      expect((await data(page, `/api/admin/users/${user.id}`, 'DELETE')).status).toBe(200)
+      if (roleId) expect((await data(page, `/api/admin/test-roles/${roleId}`, 'DELETE')).status).toBe(204)
+    } finally { await viewer.close() }
   }
 })
 

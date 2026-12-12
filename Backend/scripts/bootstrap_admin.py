@@ -7,15 +7,17 @@ from sqlalchemy import select
 from app.core import advisory
 from app.database import new_id, session_factory
 from app.database_schema import user_roles, users
-from app.modules.identity.access import SUPER, hasher
+from app.modules.identity.access import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, SUPER, hasher
 
 
 def bootstrap(db, email, password, name):
     advisory(db, "identity-admin")
     if db.scalar(select(user_roles.c.user_id).where(user_roles.c.role_id == SUPER)):
         raise ValueError("Administrator already provisioned; use the approved recovery procedure.")
-    if not 12 <= len(password) <= 256 or not name.strip() or len(name.strip()) > 150:
-        raise ValueError("Invalid name or password length.")
+    if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
+        raise ValueError(f"Password must contain {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters.")
+    if not name.strip() or len(name.strip()) > 150:
+        raise ValueError("Invalid display name.")
     try:
         normalized = TypeAdapter(EmailStr).validate_python(email).casefold()
     except ValidationError as error:
@@ -33,7 +35,7 @@ def main():
         raise SystemExit("Run this command in an interactive terminal.")
     email = input("Administrator email: ").strip()
     name = input("Display name: ").strip()
-    password = getpass.getpass("Password: ")
+    password = getpass.getpass(f"Password ({PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters): ")
     if password != getpass.getpass("Confirm password: "):
         raise SystemExit("Passwords differ.")
     try:

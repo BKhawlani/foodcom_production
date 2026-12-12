@@ -15,15 +15,24 @@
 .brand { display: flex; flex-direction: column; align-items: flex-start; max-inline-size: 100%; }
 .brand strong { font-size: var(--text-subtitle); font-weight: var(--weight-strong); line-height: 1.25; }
 .brand > span { font-size: var(--text-xs); color: var(--ink-secondary); }
+.foodcom-logo { display: block; block-size: 2rem; inline-size: auto; }
 .sidebar-brand {
   display: flex;
   align-items: center;
+  justify-content: center;
   padding-inline: var(--space-4);
   min-block-size: var(--topbar);
   flex: none;
   border-block-end: var(--border-width) solid var(--border);
 }
-.brand-compact { font-size: var(--text-table); font-weight: var(--weight-strong); }
+.sidebar-brand .foodcom-logo { block-size: 2.25rem; max-inline-size: 100%; object-fit: contain; }
+.sidebar-brand-icon { display: block; inline-size: 1.75rem; block-size: 1.75rem; object-fit: contain; }
+.sidebar-brand[data-compact="true"] .foodcom-logo,
+.sidebar-brand[data-compact="false"] .sidebar-brand-icon { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-brand img { animation: sidebar-brand-reveal var(--duration) var(--ease); }
+  @keyframes sidebar-brand-reveal { from { opacity: .6; } to { opacity: 1; } }
+}
 .sidebar-module { padding: var(--space-3) var(--space-3) 0; }
 .sidebar-module .dropdown > .button { inline-size: 100%; justify-content: start; }
 .sidebar-module .dropdown-menu { inset-inline-start: 0; inset-inline-end: auto; }
@@ -64,7 +73,7 @@
 .sidebar-account { display: flex; align-items: center; min-inline-size: 0; gap: var(--space-2); }
 .account-text { display: grid; min-inline-size: 0; text-align: start; font-size: var(--text-xs); color: var(--ink-secondary); }
 .account-text strong { color: var(--ink); font-size: var(--text-table); font-weight: var(--weight-strong); }
-[data-collapsed="true"] .sidebar :is(.sidebar-brand, .sidebar-link, .sidebar-footer) { justify-content: center; padding-inline: 0; }
+[data-collapsed="true"] .sidebar :is(.sidebar-link, .sidebar-footer) { justify-content: center; padding-inline: 0; }
 [data-collapsed="true"] .sidebar .sidebar-nav { padding-inline: var(--space-3); }
 
 .workspace { min-inline-size: 0; }
@@ -82,7 +91,8 @@
   background: var(--surface);
 }
 .topbar-context, .topbar-actions, .breadcrumbs ol, .breadcrumbs li { display: flex; align-items: center; }
-.topbar-context { min-inline-size: 0; gap: var(--space-3); }
+.topbar-context { min-inline-size: 0; gap: var(--space); }
+.topbar-brand { display: flex; align-items: center; flex: none; min-block-size: 44px; }
 .topbar-actions { flex: none; gap: var(--space-2); }
 .topbar-actions .dropdown > .button { padding-inline: var(--space-2); }
 .account-chevron { color: var(--ink-secondary); }
@@ -120,6 +130,7 @@
   .app-shell[data-collapsed] { grid-template-columns: minmax(0, 1fr); }
   .topbar { padding-inline: var(--space-2); gap: var(--space-2); }
   .topbar-context, .topbar-actions { gap: var(--space-1); }
+  .topbar-brand .foodcom-logo { block-size: 1.625rem; }
   .breadcrumbs .breadcrumb-root, .breadcrumb-first-divider, .account-chevron { display: none; }
   .topbar-actions .dropdown > .button { padding-inline: var(--space-1); }
 }

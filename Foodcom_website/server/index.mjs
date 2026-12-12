@@ -4,14 +4,14 @@ import { pipeline } from "node:stream/promises";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { backendOrigin, proxyCareers } from "./backend-proxy.ts";
+import { backendOrigin, localBackendOrigin, proxyCareers } from "./backend-proxy.ts";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 
 export function createApp(env = process.env) {
   const app = express();
   const local = env.NODE_ENV !== "production" && env.RENDER !== "true";
-  const backend = backendOrigin(env.BACKEND_ORIGIN ?? (local ? "http://localhost:8000" : undefined), local);
+  const backend = backendOrigin(env.BACKEND_ORIGIN ?? (local ? localBackendOrigin : undefined), local);
   app.disable("x-powered-by");
   app.disable("etag");
   app.get("/health", (_request, response) => {
@@ -27,7 +27,7 @@ export function createApp(env = process.env) {
     const signal = new AbortController();
     response.once("close", () => signal.abort());
     const headers = new Headers();
-    for (const name of ["Origin", "Content-Type", "Content-Length", "Sec-Fetch-Site"]) {
+    for (const name of ["Origin", "Content-Type", "Content-Length", "Sec-Fetch-Site", "X-Careers-Permit"]) {
       const value = request.get(name);
       if (value) headers.set(name, value);
     }

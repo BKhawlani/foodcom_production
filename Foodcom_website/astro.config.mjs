@@ -1,9 +1,10 @@
 import express from "express";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { backendOrigin, proxyCareers } from "./server/backend-proxy.ts";
+import { backendOrigin, localBackendOrigin, proxyCareers, proxyError } from "./server/backend-proxy.ts";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { loadEnv } from "vite";
 import { company } from "./src/config/company.ts";
 import { cp, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -12,10 +13,11 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const pdfSource = dirname(require.resolve("pdfjs-dist/package.json"));
-const backend = backendOrigin(process.env.BACKEND_ORIGIN ?? "http://localhost:8000", true);
 const localApi = {
   name: "foodcom-local-careers",
   configureServer(server) {
+    const { BACKEND_ORIGIN } = loadEnv(server.config.mode, server.config.envDir, "BACKEND_ORIGIN");
+    const backend = backendOrigin(BACKEND_ORIGIN ?? localBackendOrigin, true);
     const pdf = express.Router();
     for (const [route, folder] of [["/", "build"], ["/cmaps", "cmaps"], ["/standard_fonts", "standard_fonts"], ["/wasm", "wasm"], ["/iccs", "iccs"]]) {
       pdf.use(route, express.static(join(pdfSource, folder), { index: false, redirect: false }));
@@ -35,7 +37,7 @@ const localApi = {
         const abort = new AbortController();
         response.once("close", () => abort.abort());
         const headers = new Headers();
-        for (const name of ["origin", "content-type", "content-length", "sec-fetch-site"]) {
+        for (const name of ["origin", "content-type", "content-length", "sec-fetch-site", "x-careers-permit"]) {
           const value = request.headers[name];
           if (typeof value === "string") headers.set(name, value);
         }
@@ -43,14 +45,18 @@ const localApi = {
           method: request.method, headers, signal: abort.signal,
           ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
         });
-        const result = await proxyCareers(input, backend, backend?.protocol === "http:");
+        const result = await proxyCareers(input, backend, true);
         result.headers.forEach((value, key) => response.setHeader(key, value));
         response.statusCode = result.status;
         if (result.body) await pipeline(Readable.fromWeb(result.body), response);
         else response.end();
-      } catch (error) {
+      } catch {
         if (response.headersSent) response.destroy();
-        else next(error);
+        else {
+          const result = proxyError(502, "proxy_error");
+          response.writeHead(result.status, Object.fromEntries(result.headers));
+          response.end(await result.text());
+        }
       }
     });
   },

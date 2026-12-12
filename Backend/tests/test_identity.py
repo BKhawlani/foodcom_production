@@ -38,6 +38,9 @@ def test_identity_csrf_privileges_and_revocation(client, admin):
         v_headers = {"Origin": ORIGIN, "X-CSRF-Token": sign_in.json()["data"]["csrfToken"]}
         assert viewer.put(f"/api/admin/users/{uid}/roles/super-admin", headers=v_headers).status_code == 403
         assert client.delete(f"/api/admin/users/{uid}/roles/viewer", headers=headers).status_code == 204
+        assert viewer.get("/api/dashboard/candidates").status_code == 401
+        assert client.get(f"/api/admin/users/{uid}/sessions").json()["data"] == []
+        assert login(viewer, "viewer@example.com", "test local password 123").status_code == 201
         assert viewer.get("/api/dashboard/candidates").status_code == 403
         active = client.get(f"/api/admin/users/{uid}/sessions").json()["data"]
         assert len(active) == 1 and "token_hash" not in active[0]

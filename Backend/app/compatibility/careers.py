@@ -2,25 +2,32 @@ import base64
 import binascii
 import json
 import re
+from datetime import timedelta
 from hashlib import sha256
-from secrets import token_hex
+from secrets import compare_digest, token_hex
+from time import monotonic
 from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Request
-from pydantic import Field
+from pydantic import Field, ValidationError
+from sqlalchemy import delete, select, text, update
 
 from app.config import get_settings
-from app.core import DB, Problem, advisory, one
+from app.core import DB, Problem, advisory, digest, one, origin_guard
 from app.database import new_id, now
-from app.database_schema import ai_jobs, applications, candidates, intake_receipts, jobs, resumes
-from app.modules.files.storage import MAX_PDF, pdf_process, save
-from app.modules.identity.access import Body, requester
-from sqlalchemy import select
+from app.database_schema import applications, candidates, careers_permits, intake_receipts, jobs, rate_buckets, resumes
+from app.modules.files.storage import MAX_PDF, free_storage_bytes, pdf_process, save
+from app.modules.identity.access import Body, limit, requester
+from app.modules.resume_ai.control import enqueue_intake
 
 router = APIRouter(prefix="/api/careers", tags=["Careers"])
 MAX_BODY = 20_050_000
 MAX_IMAGES = 10_000_000
+VERIFY_BODY = 4096
+SUBMISSION_ID = r"(?i)^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+HEX_DIGEST = r"^[a-f0-9]{64}$"
+RETRY_BUSY = {"Retry-After": "10"}
 
 
 class Application(Body):
@@ -33,7 +40,7 @@ class Application(Body):
     preferred_field: Annotated[str, Field(max_length=120)]
     job_id: Annotated[str, Field(max_length=100)]
     locale: Literal["ar", "en", "tr", "id"]
-    idempotency_key: Annotated[str, Field(pattern=r"(?i)^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$")]
+    idempotency_key: Annotated[str, Field(pattern=SUBMISSION_ID)]
     consent: Literal[True]
 
 
@@ -42,7 +49,16 @@ class Intake(Body):
     file_name: Annotated[str, Field(min_length=5, max_length=255)]
     resume: Annotated[str, Field(max_length=MAX_BODY)]
     page_images: Annotated[list[str], Field(min_length=1, max_length=5)]
+
+
+class Verification(Body):
+    submission_id: Annotated[str, Field(pattern=SUBMISSION_ID)]
+    body_sha256: Annotated[str, Field(pattern=HEX_DIGEST)]
     turnstile_token: Annotated[str, Field(min_length=1, max_length=2048)]
+
+
+class UploadPermit(Body):
+    permit: str
 
 
 class Receipt(Body):
@@ -59,6 +75,18 @@ def ready(request):
             or not config.privacy_notice_version or str(request.base_url).rstrip("/") != config.careers_allowed_origin):
         raise Problem(503, "not_configured")
     return config
+
+
+def intake_origin(request):
+    config = ready(request)
+    try:
+        origin_guard(request, config.careers_allowed_origin)
+    except Problem as error:
+        raise Problem(403, "origin") from error
+    address = requester(request)
+    if not address:
+        raise Problem(403, "client_address")
+    return config, address
 
 
 @router.get("/config")
@@ -149,8 +177,9 @@ def valid_challenge(payload, token, config, hostname):
 
 
 def siteverify(token, ip, config, hostname):
+    deadline = monotonic() + 8
     try:
-        with httpx.Client(timeout=httpx.Timeout(8, connect=3), follow_redirects=False, trust_env=False) as client:
+        with httpx.Client(timeout=httpx.Timeout(4, connect=3), follow_redirects=False, trust_env=False) as client:
             with client.stream("POST", "https://challenges.cloudflare.com/turnstile/v0/siteverify",
                                data={"secret": config.turnstile_secret_key.get_secret_value(),
                                      "response": token, "remoteip": ip}) as response:
@@ -158,13 +187,50 @@ def siteverify(token, ip, config, hostname):
                 data = bytearray()
                 for chunk in response.iter_bytes():
                     data.extend(chunk)
-                    if len(data) > 32_768:
+                    if len(data) > 32_768 or monotonic() >= deadline:
                         raise ValueError("Response size limit")
                 payload = json.loads(data)
     except (httpx.HTTPError, ValueError) as error:
         raise Problem(503, "verification_unavailable") from error
     if not valid_challenge(payload, token, config, hostname):
         raise Problem(403, "verification")
+
+
+def prune_expired(db, table, timestamp, cutoff):
+    expired = select(table.c.id).where(timestamp < cutoff).order_by(timestamp).limit(64).with_for_update(skip_locked=True)
+    db.execute(delete(table).where(table.c.id.in_(expired)))
+
+
+@router.post("/verify", response_model=UploadPermit)
+def verify(body: Verification, request: Request, db: DB):
+    settings, address = intake_origin(request)
+    permitted = limit(db, f"careers-verify:{address}", 60, settings.careers_verify_limit)
+    prune_expired(db, rate_buckets, rate_buckets.c.window_at, now() - timedelta(days=1))
+    db.commit()
+    if not permitted:
+        raise Problem(429, "rate_limit", {"Retry-After": "60"})
+    siteverify(body.turnstile_token, address, settings, request.url.hostname)
+    token = token_hex(32)
+    issued_at = now()
+    prune_expired(db, careers_permits, careers_permits.c.expires_at, issued_at)
+    db.execute(careers_permits.insert().values(id=digest(token), submission_id=body.submission_id.lower(),
+               body_hash=body.body_sha256, expires_at=issued_at + timedelta(seconds=settings.careers_permit_seconds)))
+    db.commit()
+    return UploadPermit(permit=token)
+
+
+def claim_upload(db, token, address, config):
+    instant = now()
+    permit = one(db, update(careers_permits).where(careers_permits.c.id == digest(token),
+                 careers_permits.c.expires_at > instant, careers_permits.c.used_at.is_(None))
+                 .values(used_at=instant).returning(careers_permits.c.submission_id, careers_permits.c.body_hash))
+    if not permit:
+        raise Problem(403, "verification")
+    permitted = limit(db, f"careers:{address}", 60, config.careers_limit)
+    db.commit()
+    if not permitted:
+        raise Problem(429, "rate_limit", {"Retry-After": "60"})
+    return permit
 
 
 def intake_submission(db, settings, body, details):
@@ -179,11 +245,12 @@ def intake_submission(db, settings, body, details):
             raise Problem(422, "ats_rejected")
         db.commit()
         return Receipt(application_id=existing["application_id"])
-    job_id = values["job_id"]
-    if job_id and not db.scalar(select(jobs.c.id).where(
-        jobs.c.id == job_id, jobs.c.status == "OPEN", jobs.c.deleted_at.is_(None),
-    ).with_for_update()):
-        raise Problem(422, "ats_rejected")
+    try:
+        free = free_storage_bytes()
+    except OSError as error:
+        raise Problem(503, "unavailable", RETRY_BUSY) from error
+    if free < settings.careers_storage_min_free_mib * 1024**2 + settings.careers_upload_slots * MAX_PDF:
+        raise Problem(503, "unavailable", RETRY_BUSY)
     try:
         pages, _ = pdf_process(pdf)
     except Problem as error:
@@ -191,6 +258,11 @@ def intake_submission(db, settings, body, details):
                       "invalid_application" if error.status == 422 else "unavailable") from error
     if pages != len(body.page_images):
         raise Problem(422, "invalid_application")
+    job_id = values["job_id"]
+    if job_id and not db.scalar(select(jobs.c.id).where(
+        jobs.c.id == job_id, jobs.c.status == "OPEN", jobs.c.deleted_at.is_(None),
+    ).with_for_update()):
+        raise Problem(422, "ats_rejected")
     candidate_id, resume_id, application_id = new_id(), new_id(), new_id()
     storage_key = token_hex(32)
     instant = now()
@@ -209,23 +281,37 @@ def intake_submission(db, settings, body, details):
         consent_at=instant, privacy_notice_version=settings.privacy_notice_version,
         submitted_at=instant, source="WEBSITE", status="NEW",
     ))
-    db.execute(ai_jobs.insert().values(id=new_id(), resume_id=resume_id, status="pending", next_retry_at=instant))
+    enqueue_intake(db, settings, resume_id, instant)
     db.execute(intake_receipts.insert().values(id=key, request_hash=fingerprint, application_id=application_id,
                                               status="COMPLETED"))
     db.commit()
     return Receipt(application_id=application_id)
 
 
-@router.post("/apply", response_model=Receipt)
-def apply(body: Intake, request: Request, db: DB):
-    settings = ready(request)
-    if request.headers.get("origin") != settings.careers_allowed_origin:
-        raise Problem(403, "origin")
-    address = requester(request)
-    if not address:
-        raise Problem(403, "client_address")
+upload_schema = Intake.model_json_schema()
+upload_schema["properties"]["application"] = upload_schema.pop("$defs")["Application"]
+
+
+@router.post("/apply", response_model=Receipt, openapi_extra={
+    "parameters": [{"name": "X-Careers-Permit", "in": "header", "required": True,
+                    "schema": {"type": "string", "pattern": HEX_DIGEST}}],
+    "requestBody": {"required": True, "content": {"application/json": {"schema": upload_schema}}},
+})
+def apply(request: Request, db: DB):
+    settings = get_settings()
+    raw, permit = request.state.careers_upload
+    if not compare_digest(sha256(raw).hexdigest(), permit["body_hash"]):
+        raise Problem(403, "verification")
+    try:
+        body = Intake.model_validate_json(raw)
+    except ValidationError as error:
+        raise Problem(422, "invalid_application") from error
+    if body.application.idempotency_key.lower() != permit["submission_id"]:
+        raise Problem(403, "verification")
     if settings.careers_mode == "synthetic" and not body.application.email.lower().endswith("@example.test"):
         raise Problem(422, "synthetic_only")
     details = request_fingerprint(body)
-    siteverify(body.turnstile_token, address, settings, request.url.hostname)
+    db.execute(text("SELECT set_config('transaction_timeout', :duration, true)"),
+               {"duration": f"{settings.careers_processing_seconds}s"})
+    db.execute(text("SET LOCAL lock_timeout = '5s'"))
     return intake_submission(db, settings, body, details)

@@ -44,7 +44,7 @@ def db_settings(monkeypatch, tmp_path):
         "APP_ENV": "test", "DASHBOARD_PUBLIC_ORIGIN": ORIGIN, "CAREERS_ALLOWED_ORIGIN": ORIGIN,
         "CAREERS_MODE": "synthetic", "PRIVACY_NOTICE_VERSION": "test-notice",
         "TURNSTILE_SITE_KEY": "local-fixture-site", "TURNSTILE_SECRET_KEY": "local-fixture-secret",
-        "CAREERS_LIMIT": "30", "LOGIN_LIMIT": "4",
+        "CAREERS_LIMIT": "30", "CAREERS_VERIFY_LIMIT": "30", "LOGIN_LIMIT": "4",
     }
     for key, value in values.items():
         monkeypatch.setenv(key, value)

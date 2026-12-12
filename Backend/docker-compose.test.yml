@@ -16,7 +16,9 @@ services:
 
   tests:
     profiles: [test]
-    build: .
+    build:
+      context: .
+      target: test
     env_file: .env
     environment:
       APP_ENV: test

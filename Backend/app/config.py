@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,11 +23,23 @@ class Settings(BaseSettings):
     turnstile_secret_key: SecretStr = SecretStr("")
     storage_root: Path = Path("/data/private")
     login_limit: int = 8
-    careers_limit: int = 5
+    careers_limit: int = Field(12, ge=1, le=120)
+    careers_verify_limit: int = Field(12, ge=1, le=120)
+    careers_verify_slots: int = Field(4, ge=1, le=8)
+    careers_upload_slots: int = Field(2, ge=1, le=4)
+    careers_permit_seconds: int = Field(90, ge=30, le=180)
+    careers_upload_seconds: int = Field(25, ge=5, le=45)
+    careers_processing_seconds: int = Field(25, ge=18, le=45)
+    careers_storage_min_free_mib: int = Field(512, ge=64)
     worker_poll_seconds: float = 2
     worker_concurrency: int = 1
     job_lease_seconds: int = 300
     ai_mode: str = "off"
+    ai_active_queue_limit: int = Field(100, ge=1, le=10000)
+    ai_max_runs_per_resume: int = Field(6, ge=1, le=30)
+    ai_max_requests_per_resume: int = Field(12, ge=1, le=100)
+    gemini_daily_requests: int = Field(200, ge=0)
+    nvidia_daily_requests: int = Field(100, ge=0)
     gemini_api_key: SecretStr = SecretStr("")
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_model: str = ""

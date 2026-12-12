@@ -6,6 +6,7 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryFile
 
 from app.config import get_settings
 from app.core import Problem
@@ -13,25 +14,36 @@ from app.core import Problem
 MAX_PDF = 5_000_000
 KEY_PATTERN = re.compile(r"[a-f0-9]{64}")
 PROCESS = Path(__file__).with_name("pdf_process.py").resolve()
+MAX_OUTPUT = 10_001_000
 
 
 def pdf_process(pdf, render=False):
+    if len(pdf) > MAX_PDF:
+        raise Problem(422, "DOCUMENT_UNREADABLE")
     try:
-        result = subprocess.run(
-            [sys.executable, "-I", str(PROCESS), *(["render"] if render else [])],
-            input=pdf, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=15, env={"LANG": "C.UTF-8", "PATH": "/usr/bin:/bin"},
-        )
+        with TemporaryFile() as output:
+            result = subprocess.run(
+                [sys.executable, "-I", str(PROCESS), *(["render"] if render else [])],
+                input=pdf, stdout=output, stderr=subprocess.DEVNULL,
+                timeout=15, env={"LANG": "C.UTF-8", "PATH": "/usr/bin:/bin"},
+            )
+            if result.returncode == 3:
+                raise Problem(503, "PDF_VALIDATION_UNAVAILABLE")
+            if result.returncode or output.tell() > MAX_OUTPUT:
+                raise Problem(422, "DOCUMENT_UNREADABLE")
+            output.seek(0)
+            header = output.readline(1024)
+            payload = output.read(MAX_OUTPUT + 1)
     except (TimeoutError, subprocess.TimeoutExpired) as error:
         raise Problem(422, "DOCUMENT_UNREADABLE") from error
-    if result.returncode == 3:
-        raise Problem(503, "PDF_VALIDATION_UNAVAILABLE")
-    if result.returncode or len(result.stdout) > 10_001_000:
-        raise Problem(422, "DOCUMENT_UNREADABLE")
-    header, _, payload = result.stdout.partition(b"\n")
-    details = json.loads(header)
-    count, sizes = details["pages"], details["sizes"]
-    if not 1 <= count <= 5 or (render and (len(sizes) != count or sum(sizes) != len(payload))):
+    try:
+        details = json.loads(header)
+        count, sizes = details["pages"], details["sizes"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise Problem(422, "DOCUMENT_UNREADABLE") from error
+    if (not header.endswith(b"\n") or type(count) is not int or not 1 <= count <= 5
+            or not isinstance(sizes, list) or len(sizes) != (count if render else 0)
+            or any(type(size) is not int or size <= 0 for size in sizes) or sum(sizes) != len(payload)):
         raise Problem(422, "DOCUMENT_UNREADABLE")
     images, cursor = [], 0
     for size in sizes:
@@ -56,6 +68,15 @@ def directory():
     path = root()
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW)
+
+
+def free_storage_bytes():
+    fd = directory()
+    try:
+        info = os.fstatvfs(fd)
+        return info.f_bavail * info.f_frsize
+    finally:
+        os.close(fd)
 
 
 def save(key, data):

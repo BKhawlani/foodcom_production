@@ -95,10 +95,10 @@ def test_worker_success_persists_without_mutating_identity(client, pdf, admin):
     receipt = submit(client, upload(pdf)).json()
     assert receipt["success"]
 
-    async def analyzer(pdf_bytes, config):
+    async def analyzer(pdf_bytes, config, **callbacks):
         assert pdf_bytes == pdf
         return await analyze(pdf_bytes, configuration(),
-                             transport=httpx.MockTransport(lambda _: gemini(mixed_resume())))
+                             transport=httpx.MockTransport(lambda _: gemini(mixed_resume())), **callbacks)
 
     assert process_one(session_factory(), get_settings(), analyzer)
     assert not process_one(session_factory(), get_settings(), analyzer)

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import ClientDisconnect
 
 from app.compatibility import careers, dashboard
 from app.config import get_settings
@@ -32,7 +34,10 @@ def error_response(path, request_id, status, code, headers=None):
 class Boundary:
     def __init__(self, app):
         self.app = app
-        self.upload_slots = asyncio.Semaphore(4)
+        config = get_settings()
+        self.upload_slots = asyncio.Semaphore(config.careers_upload_slots)
+        self.verify_slots = asyncio.Semaphore(config.careers_verify_slots)
+        self.permit_slots = asyncio.Semaphore(2)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -43,6 +48,7 @@ class Boundary:
         request = Request(scope, receive)
         is_careers = path.startswith("/api/careers/")
         is_upload = path == "/api/careers/apply" and method == "POST"
+        is_verify = path == "/api/careers/verify" and method == "POST"
         response_started = False
 
         async def with_headers(message):
@@ -61,25 +67,31 @@ class Boundary:
 
         try:
             if is_upload:
-                config = careers.ready(request)
-                ip = access.requester(request)
-                if request.headers.get("origin") != config.careers_allowed_origin:
-                    raise Problem(403, "origin")
-                if not ip:
-                    raise Problem(403, "client_address")
+                config, ip = careers.intake_origin(request)
+                token = request.headers.get("x-careers-permit", "")
+                if not re.fullmatch(careers.HEX_DIGEST, token):
+                    raise Problem(403, "verification")
+                self.check_body(request, careers.MAX_BODY, True)
+                if self.permit_slots.locked():
+                    raise Problem(503, "unavailable", careers.RETRY_BUSY)
+                async with self.permit_slots:
+                    def claim():
+                        with session_factory()() as db:
+                            return careers.claim_upload(db, token, ip, config)
 
-                def throttle():
-                    with session_factory()() as db:
-                        permits = access.limit(db, f"careers:{ip}", 60, config.careers_limit)
-                        db.commit()
-                    if not permits:
-                        raise Problem(429, "rate_limit", {"Retry-After": "60"})
-
-                await run_in_threadpool(throttle)
+                    permit = await run_in_threadpool(claim)
                 if self.upload_slots.locked():
-                    raise Problem(503, "unavailable")
+                    raise Problem(503, "unavailable", careers.RETRY_BUSY)
                 async with self.upload_slots:
-                    await self.json_request(request, scope, with_headers, careers.MAX_BODY, True)
+                    data = await self.read_body(request, careers.MAX_BODY, True, config.careers_upload_seconds)
+                    request.state.careers_upload = (data, permit)
+                    await self.app(scope, receive, with_headers)
+            elif is_verify:
+                careers.intake_origin(request)
+                if self.verify_slots.locked():
+                    raise Problem(503, "verification_unavailable", careers.RETRY_BUSY)
+                async with self.verify_slots:
+                    await self.json_request(request, scope, with_headers, careers.VERIFY_BODY, True, seconds=4)
             elif method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/"):
                 await self.json_request(request, scope, with_headers, 2048 if path == "/api/dashboard/session" else 65536, False)
             else:
@@ -92,28 +104,43 @@ class Boundary:
             if response_started:
                 raise
             log.error("Request failed request_id=%s category=%s", request_id, type(error).__name__)
+            if is_careers and isinstance(error, SQLAlchemyError):
+                await error_response(path, request_id, 503, "unavailable", careers.RETRY_BUSY)(scope, receive, with_headers)
+                return
             await error_response(path, request_id, 500, "unavailable" if is_careers else "INTERNAL_ERROR")(
                 scope, receive, with_headers)
 
-    async def json_request(self, request, scope, send, limit, careers_request):
+    @staticmethod
+    def check_body(request, limit, careers_request):
         try:
             declared = int(request.headers.get("content-length", "0"))
         except ValueError as error:
             raise Problem(400, "INVALID_REQUEST") from error
+        if declared < 0:
+            raise Problem(400, "INVALID_REQUEST")
         if declared > limit:
             raise Problem(413, "too_large" if careers_request else "REQUEST_TOO_LARGE")
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if careers_request and content_type != "application/json":
             raise Problem(415, "content_type")
+        return content_type
+
+    @staticmethod
+    async def read_body(request, limit, careers_request, seconds):
         data = bytearray()
         try:
-            async with asyncio.timeout(25):
+            async with asyncio.timeout(seconds):
                 async for chunk in request.stream():
                     if len(data) + len(chunk) > limit:
                         raise Problem(413, "too_large" if careers_request else "REQUEST_TOO_LARGE")
                     data.extend(chunk)
-        except TimeoutError as error:
+        except (TimeoutError, ClientDisconnect) as error:
             raise Problem(408, "INVALID_REQUEST") from error
+        return bytes(data)
+
+    async def json_request(self, request, scope, send, limit, careers_request, seconds=25):
+        content_type = self.check_body(request, limit, careers_request)
+        data = await self.read_body(request, limit, careers_request, seconds)
         if data:
             if content_type != "application/json":
                 raise Problem(415, "content_type")
@@ -127,7 +154,7 @@ class Boundary:
             nonlocal sent
             if not sent:
                 sent = True
-                return {"type": "http.request", "body": bytes(data), "more_body": False}
+                return {"type": "http.request", "body": data, "more_body": False}
             return await request.receive()
 
         await self.app(scope, replay, send)

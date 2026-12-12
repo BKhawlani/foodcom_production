@@ -70,7 +70,7 @@ export function Login() {
 
   return (
     <div className="login-page">
-      <header className="login-header"><Brand /><LanguageSwitch /></header>
+      <header className="login-header"><Brand withLogo /><LanguageSwitch /></header>
       <main className="login-main">
         <section className="login-panel" aria-labelledby="login-title">
           <div className="page-intro">

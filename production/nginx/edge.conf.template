@@ -4,6 +4,12 @@ resolver 127.0.0.11 valid=15s ipv6=off;
 resolver_timeout 5s;
 ssl_protocols TLSv1.2 TLSv1.3;
 
+# The edge supplies one no-store policy for API responses, including edge errors.
+map $uri $foodcom_api_cache {
+    default "";
+    ~^/api(?:/|$) "private, no-store";
+}
+
 upstream foodcom_website {
     zone foodcom_website 64k;
     server website:8080 resolve;
@@ -45,55 +51,103 @@ map $ats_preview $ats_vary {
 
 include /etc/nginx/foodcom/cloudflare.conf;
 
+limit_req_zone $binary_remote_addr zone=careers_verify_rate:2m rate=${CAREERS_EDGE_VERIFY_RATE};
+limit_req_zone $binary_remote_addr zone=careers_upload_rate:2m rate=${CAREERS_EDGE_UPLOAD_RATE};
+limit_req_zone $binary_remote_addr zone=careers_read_rate:2m rate=${CAREERS_EDGE_READ_RATE};
+limit_conn_zone $server_name zone=careers_connections:1m;
+limit_conn_zone $server_name zone=careers_upload_connections:1m;
+limit_conn_zone $binary_remote_addr zone=careers_upload_client_connections:2m;
+
 server {
     listen 127.0.0.1:8081;
+    include /etc/nginx/foodcom/edge-timeouts.conf;
+    client_header_timeout 10s;
     location = /health { return 200; }
     location / { return 404; }
 }
 
 server {
-    listen 80 default_server;
+    listen 8080 default_server;
+    include /etc/nginx/foodcom/edge-timeouts.conf;
+    client_header_timeout 10s;
     server_name _;
     return 444;
 }
 
 server {
-    listen 80;
+    listen 8080;
+    include /etc/nginx/foodcom/edge-timeouts.conf;
+    client_header_timeout 10s;
     server_name ${PUBLIC_HOST} ${ADMIN_HOST};
     return 308 https://$host$request_uri;
 }
 
 server {
-    listen 443 ssl default_server;
+    listen 8443 ssl default_server;
+    include /etc/nginx/foodcom/edge-timeouts.conf;
+    client_header_timeout 10s;
     server_name _;
     ssl_reject_handshake on;
     return 444;
 }
 
 server {
-    listen 443 ssl;
+    listen 8443 ssl;
     http2 on;
     server_name ${PUBLIC_HOST};
+    include /etc/nginx/foodcom/edge-timeouts.conf;
     ssl_certificate /etc/nginx/tls/public.crt;
     ssl_certificate_key /etc/nginx/tls/public.key;
+    if ($ssl_server_name != ${PUBLIC_HOST}) { return 421; }
+    include /etc/nginx/foodcom/security-headers.conf;
+    # Inline style attributes are used for responsive image positioning. PDF.js decoders use Wasm.
+    add_header Content-Security-Policy-Report-Only "default-src 'none'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'" always;
+    include /etc/nginx/foodcom/sensitive-paths.conf;
     client_max_body_size 64k;
+    client_header_timeout ${CAREERS_EDGE_BODY_TIMEOUT};
+    limit_req_status 429;
+    limit_conn_status 429;
+    error_page 429 = @careers_rate_limited;
+
+    location = /api/careers/verify {
+        client_max_body_size 4k;
+        client_body_timeout ${CAREERS_EDGE_BODY_TIMEOUT};
+        limit_req zone=careers_verify_rate burst=${CAREERS_EDGE_VERIFY_BURST} nodelay;
+        limit_conn careers_connections ${CAREERS_EDGE_CONNECTIONS};
+        include /etc/nginx/foodcom/api-proxy.conf;
+        proxy_pass http://foodcom_api;
+    }
 
     location = /api/careers/apply {
         client_max_body_size 20050000;
+        client_body_timeout ${CAREERS_EDGE_BODY_TIMEOUT};
+        limit_req zone=careers_upload_rate burst=${CAREERS_EDGE_UPLOAD_BURST} nodelay;
+        limit_conn careers_connections ${CAREERS_EDGE_CONNECTIONS};
+        limit_conn careers_upload_connections ${CAREERS_EDGE_UPLOAD_CONNECTIONS};
+        limit_conn careers_upload_client_connections ${CAREERS_EDGE_UPLOAD_PER_IP};
         proxy_request_buffering off;
         include /etc/nginx/foodcom/api-proxy.conf;
         proxy_pass http://foodcom_api;
     }
 
     location ~ ^/api/careers/(config|jobs)$ {
+        limit_req zone=careers_read_rate burst=${CAREERS_EDGE_READ_BURST} nodelay;
+        limit_conn careers_connections ${CAREERS_EDGE_CONNECTIONS};
         include /etc/nginx/foodcom/api-proxy.conf;
         proxy_pass http://foodcom_api;
+    }
+
+    location @careers_rate_limited {
+        default_type application/json;
+        add_header Retry-After "60" always;
+        return 429 '{"success":false,"code":"rate_limit"}';
     }
 
     location = /api { return 404; }
     location /api/ { return 404; }
 
     location / {
+        include /etc/nginx/foodcom/upstream-security-headers.conf;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
@@ -102,11 +156,17 @@ server {
 }
 
 server {
-    listen 443 ssl;
+    listen 8443 ssl;
     http2 on;
     server_name ${ADMIN_HOST};
+    include /etc/nginx/foodcom/edge-timeouts.conf;
+    client_header_timeout 10s;
     ssl_certificate /etc/nginx/tls/admin.crt;
     ssl_certificate_key /etc/nginx/tls/admin.key;
+    if ($ssl_server_name != ${ADMIN_HOST}) { return 421; }
+    include /etc/nginx/foodcom/security-headers.conf;
+    add_header Content-Security-Policy-Report-Only "default-src 'none'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; worker-src 'self'; manifest-src 'self'" always;
+    include /etc/nginx/foodcom/sensitive-paths.conf;
     client_max_body_size 64k;
 
     location ~ "^/api/dashboard/resumes/[A-Za-z0-9][A-Za-z0-9_-]{0,127}/content$" {
@@ -129,6 +189,7 @@ server {
     location /api/ { return 404; }
 
     location / {
+        include /etc/nginx/foodcom/upstream-security-headers.conf;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;

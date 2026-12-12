@@ -2,15 +2,16 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
+from pydantic import EmailStr
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.core import DB, Problem, audit, envelope, filter_text, require_record, rows
+from app.core import DB, Problem, audit, envelope, filter_text, one, require_record, rows
 from app.database_schema import module_access_revocations, role_permissions, roles, user_roles, users
-from app.modules.identity.access import SUPER, Actor, Body, allow, rights
+from app.modules.identity.access import SUPER, Actor, Body, MutationReceipt, allow, invalidate_security, rights
 from app.modules.identity.admin import (
-    AdminEnvelope, AdminPage, Page, Size, UserCreate, UserData, UserPatch, create_account,
-    role_grants, update_account, writer,
+    AdminEnvelope, AdminPage, Page, Size, UserCreate, UserData, UserPatch, change_membership,
+    create_account, role_grants, update_account, writer,
 )
 
 router = APIRouter(prefix="/api/v1/ats-users", tags=["ATS user management"])
@@ -26,6 +27,11 @@ class AtsUser(UserData):
 
 class AccessChange(Body):
     enabled: bool
+
+
+class AccountLink(Body):
+    email: EmailStr
+    roleId: str
 
 
 def ats_grants(grants):
@@ -60,6 +66,13 @@ def ats_revocation(user_id):
     return (module_access_revocations.c.user_id == user_id, module_access_revocations.c.module == "ats")
 
 
+def ats_scope(user_id):
+    assigned = select(user_roles.c.user_id).join(role_permissions, role_permissions.c.role_id == user_roles.c.role_id)
+    return or_(assigned.where(user_roles.c.user_id == user_id,
+               role_permissions.c.permission_id.startswith("ats.")).exists(),
+               select(module_access_revocations.c.module).where(*ats_revocation(user_id)).exists())
+
+
 def wrap_ats_user(db, actor, user, visible_roles):
     user_id = user["id"]
     assigned, raw = rights(db, user_id, effective=False)
@@ -81,6 +94,8 @@ def account(db, user_id):
 
 def mutation_target(db, actor, user_id, *, edit=False):
     user = account(db, user_id)
+    if not db.scalar(select(ats_scope(user_id))):
+        raise Problem(404, "NOT_FOUND")
     assigned, grants = rights(db, user_id, effective=False)
     manage, can_edit, _ = controls(actor, user_id, assigned, grants)
     if not (can_edit if edit else manage):
@@ -90,7 +105,9 @@ def mutation_target(db, actor, user_id, *, edit=False):
 
 def commit(db, request, actor, user_id, action, **details):
     audit(db, request, action, "user", user_id, actor["id"], **details)
-    result = wrap_ats_user(db, actor, account(db, user_id), {item["id"] for item in ats_roles(db)})
+    result = {"id": user_id}
+    if "admin.users.read" in actor["permissions"] or db.scalar(select(ats_scope(user_id))):
+        result = wrap_ats_user(db, actor, account(db, user_id), {item["id"] for item in ats_roles(db)})
     db.commit()
     return envelope(result)
 
@@ -99,20 +116,13 @@ def commit(db, request, actor, user_id, action, **details):
 def list_users(db: DB, actor: Actor, page: Page = 1, pageSize: Size = 25,
                q: Annotated[str | None, Query(max_length=254)] = None):
     allow(actor, PERMISSION)
-    assigned = select(user_roles.c.user_id).join(role_permissions, role_permissions.c.role_id == user_roles.c.role_id)
-    assigned = assigned.where(user_roles.c.user_id == users.c.id,
-                              role_permissions.c.permission_id.startswith("ats.")).exists()
-    revoked = select(module_access_revocations.c.user_id).where(*ats_revocation(users.c.id)).exists()
-    scope = or_(assigned, revoked)
     query = (q or "").strip()
-    stmt = select(users).where(users.c.deleted_at.is_(None))
+    stmt = select(users).where(users.c.deleted_at.is_(None), ats_scope(users.c.id))
+    if "admin.users.read" not in actor["permissions"]:
+        stmt = stmt.where(~select(user_roles.c.user_id).where(user_roles.c.user_id == users.c.id,
+                          user_roles.c.role_id == SUPER).exists())
     if query:
-        stmt = stmt.where(or_(
-            scope & filter_text([users.c.name, users.c.email], query),
-            users.c.email == query.casefold(),
-        ))
-    else:
-        stmt = stmt.where(scope)
+        stmt = stmt.where(filter_text([users.c.name, users.c.email], query))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     entries = rows(db, stmt.order_by(users.c.name, users.c.id).offset((page - 1) * pageSize).limit(pageSize))
     visible = {item["id"] for item in ats_roles(db)}
@@ -129,6 +139,8 @@ def role_options(db: DB, actor: Actor):
 @router.post("", status_code=201, response_model=AdminEnvelope[AtsUser])
 def create_user(body: UserCreate, request: Request, db: DB):
     actor = writer(request, db, PERMISSION)
+    # Successful provisioning and a uniqueness conflict reveal different facts about a global address.
+    allow(actor, "admin.users.read")
     if not body.roleIds:
         raise Problem(422, "ATS_ROLE_REQUIRED")
     for role_id in set(body.roleIds):
@@ -137,10 +149,31 @@ def create_user(body: UserCreate, request: Request, db: DB):
     return commit(db, request, actor, user_id, "ats.user_created")
 
 
+@router.post("/link", status_code=204)
+def link_account(body: AccountLink, request: Request, db: DB):
+    actor = writer(request, db, PERMISSION)
+    allow(actor, "admin.users.read")
+    assert_ats_role(db, actor, body.roleId)
+    target = one(db, select(users.c.id).where(users.c.email == body.email.casefold(), users.c.active,
+                                             users.c.deleted_at.is_(None)))
+    if not target:
+        raise Problem(404, "NOT_FOUND")
+    user_id = target["id"]
+    assigned, grants = rights(db, user_id, effective=False)
+    manage, _, _ = controls(actor, user_id, assigned, grants)
+    if not manage:
+        raise Problem(403, "FORBIDDEN")
+    change_membership(db, user_id, body.roleId, True)
+    audit(db, request, "ats.account_linked", "user", user_id, actor["id"], roleId=body.roleId)
+    db.commit()
+
+
 @router.patch("/{user_id}", response_model=AdminEnvelope[AtsUser])
 def edit_user(user_id: str, body: UserPatch, request: Request, db: DB):
     actor = writer(request, db, PERMISSION)
-    mutation_target(db, actor, user_id, edit=True)
+    user, _ = mutation_target(db, actor, user_id, edit=True)
+    if body.email is not None and body.email.casefold() != user["email"]:
+        allow(actor, "admin.users.read")
     update_account(db, user_id, body)
     return commit(db, request, actor, user_id, "ats.user_updated")
 
@@ -149,10 +182,7 @@ def change_role(user_id, role_id, request, db, assign):
     actor = writer(request, db, PERMISSION)
     mutation_target(db, actor, user_id)
     assert_ats_role(db, actor, role_id)
-    if assign:
-        db.execute(insert(user_roles).values(user_id=user_id, role_id=role_id).on_conflict_do_nothing())
-    else:
-        db.execute(delete(user_roles).where(user_roles.c.user_id == user_id, user_roles.c.role_id == role_id))
+    change_membership(db, user_id, role_id, assign)
     action = "ats.role_assigned" if assign else "ats.role_removed"
     return commit(db, request, actor, user_id, action, roleId=role_id)
 
@@ -162,7 +192,7 @@ def assign_role(user_id: str, role_id: str, request: Request, db: DB):
     return change_role(user_id, role_id, request, db, True)
 
 
-@router.delete("/{user_id}/roles/{role_id}", response_model=AdminEnvelope[AtsUser])
+@router.delete("/{user_id}/roles/{role_id}", response_model=AdminEnvelope[AtsUser | MutationReceipt])
 def remove_role(user_id: str, role_id: str, request: Request, db: DB):
     return change_role(user_id, role_id, request, db, False)
 
@@ -176,7 +206,9 @@ def set_access(user_id: str, body: AccessChange, request: Request, db: DB):
     if body.enabled:
         if not user["active"]:
             raise Problem(409, "ACCOUNT_DISABLED")
-        db.execute(delete(module_access_revocations).where(*ats_revocation(user_id)))
+        result = db.execute(delete(module_access_revocations).where(*ats_revocation(user_id)))
     else:
-        db.execute(insert(module_access_revocations).values(user_id=user_id, module="ats").on_conflict_do_nothing())
+        result = db.execute(insert(module_access_revocations).values(user_id=user_id, module="ats").on_conflict_do_nothing())
+    if result.rowcount:
+        invalidate_security(db, [user_id])
     return commit(db, request, actor, user_id, "ats.access_granted" if body.enabled else "ats.access_revoked")

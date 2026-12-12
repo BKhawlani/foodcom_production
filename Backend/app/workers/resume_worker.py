@@ -6,20 +6,22 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Event
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 
 from app.config import get_settings
 from app.core import Problem, one, record
 from app.database import new_id, now, session_factory
 from app.database_schema import ai_attempts, ai_jobs, resume_extractions, resumes
 from app.modules.files.storage import verified_pdf
+from app.modules.resume_ai.control import attempts_used, check_provider_capacity, provider_cooldown, refill_queue, reserve_dispatch
 from app.modules.resume_ai.extraction import PROMPT_VERSION, SCHEMA_VERSION
 from app.modules.resume_ai.providers import ProviderFailure, analyze
 
 log = logging.getLogger(__name__)
 
 
-def claim(db, lease_seconds):
+def claim(db, lease_seconds, config=None):
+    config = config or get_settings()
     instant = now()
     while True:
         row = one(db, select(ai_jobs).where(or_(
@@ -35,7 +37,10 @@ def claim(db, lease_seconds):
             db.execute(update(ai_attempts).where(ai_attempts.c.job_id == row["id"],
                        ai_attempts.c.status == "processing").values(
                 status="expired", error_code="LEASE_EXPIRED", completed_at=instant))
-        if row["attempts"] >= row["max_attempts"]:
+        if (row["attempts"] - row["deferred_attempts"] >= row["max_attempts"]
+                or attempts_used(db, row["resume_id"]) >= config.ai_max_runs_per_resume
+                or db.scalar(select(resumes.c.ai_requests).where(resumes.c.id == row["resume_id"]))
+                >= config.ai_max_requests_per_resume):
             db.execute(update(ai_jobs).where(ai_jobs.c.id == row["id"]).values(
                 status="failed", error_code="ATTEMPTS_EXHAUSTED", completed_at=instant,
                 next_retry_at=None, lease_token=None, lease_until=None, updated_at=instant,
@@ -53,14 +58,15 @@ def claim(db, lease_seconds):
         return {**row, "lease_token": token, "attempts": number}
 
 
-def finish(db, job, *, result=None, error=None, existing=None):
+def finish(db, job, *, result=None, error=None, existing=None, config=None, dispatched=False):
+    config = config or get_settings()
     instant = now()
     current = one(db, select(ai_jobs).where(ai_jobs.c.id == job["id"], ai_jobs.c.status == "processing",
                   ai_jobs.c.lease_until > instant, ai_jobs.c.lease_token == job["lease_token"]).with_for_update())
     if not current:
         db.rollback()
         return False
-    fields = {"lease_token": None, "lease_until": None, "updated_at": instant}
+    fields = {"lease_token": None, "lease_until": None, "updated_at": instant, "gemini_503s": 0}
     if result is not None or existing is not None:
         if result is not None:
             db.execute(resume_extractions.insert().values(
@@ -71,42 +77,76 @@ def finish(db, job, *, result=None, error=None, existing=None):
         fields.update(status="completed", completed_at=instant, next_retry_at=None, error_code=None)
         attempt = {"status": "completed", "provider": extraction["provider"], "model": extraction["model"]}
     else:
-        retry = error.retry and current["attempts"] < current["max_attempts"]
-        delay = min(900, 120 * 2 ** min(current["attempts"] - 1, 4)) + random.randint(0, 15)
-        fields.update(status="retrying" if retry else "failed", error_code=error.code,
+        charged = current["attempts"] - current["deferred_attempts"]
+        exhausted = db.scalar(select(resumes.c.ai_requests).where(resumes.c.id == job["resume_id"])) >= config.ai_max_requests_per_resume
+        retry = not exhausted and (error.defer or (error.retry and charged < current["max_attempts"]
+                                                    and attempts_used(db, job["resume_id"]) < config.ai_max_runs_per_resume))
+        if error.defer:
+            fields["gemini_503s"] = error.gemini_503s
+            if dispatched:
+                fields["deferred_attempts"] = current["deferred_attempts"] + 1
+            else:
+                fields["attempts"] = current["attempts"] - 1
+        delay = 10 if error.defer else min(900, 120 * 2 ** min(charged - 1, 4)) + random.randint(0, 15)
+        fields.update(status="retrying" if retry else "failed", error_code="ATTEMPTS_EXHAUSTED" if exhausted else error.code,
                       completed_at=None if retry else instant,
                       next_retry_at=instant + timedelta(seconds=max(delay, error.retry_after or 0)) if retry else None)
-        attempt = {"status": "failed", "provider": error.provider, "model": error.model, "error_code": error.code}
+        attempt = {"status": "deferred" if error.defer else "failed", "provider": error.provider,
+                   "model": error.model, "error_code": error.code}
     db.execute(update(ai_jobs).where(ai_jobs.c.id == job["id"]).values(**fields))
-    db.execute(update(ai_attempts).where(ai_attempts.c.id == job["lease_token"])
-               .values(**attempt, completed_at=instant))
+    if error is not None and error.defer and not dispatched:
+        db.execute(delete(ai_attempts).where(ai_attempts.c.id == job["lease_token"]))
+    else:
+        db.execute(update(ai_attempts).where(ai_attempts.c.id == job["lease_token"])
+                   .values(**attempt, completed_at=instant))
     db.commit()
     return True
 
 
 def process_one(factory, config, analyzer=analyze):
     with factory() as db:
-        job = claim(db, config.job_lease_seconds)
+        refill_queue(db, config)
+        job = claim(db, config.job_lease_seconds, config)
         if not job:
             return False
         resume = record(db, resumes, job["resume_id"])
         existing = one(db, select(resume_extractions).where(
-            resume_extractions.c.resume_id == job["resume_id"], resume_extractions.c.job_id.is_(None),
+            resume_extractions.c.resume_id == job["resume_id"],
         ).order_by(resume_extractions.c.created_at.desc()).limit(1))
         if existing:
-            finish(db, job, existing=existing)
+            finish(db, job, existing=existing, config=config)
             return True
+
+    dispatched = False
+
+    def charge(provider):
+        nonlocal dispatched
+        with factory() as db:
+            reserve_dispatch(db, config, job, provider)
+            dispatched = True
+
+    def throttle(provider, seconds):
+        with factory() as db:
+            provider_cooldown(db, provider, seconds)
+
+    def check_capacity(provider):
+        with factory() as db:
+            check_provider_capacity(db, config, provider)
+
     try:
         if not resume or resume["storage_state"] != "ready":
             raise ProviderFailure("DOCUMENT_UNREADABLE", retry=False)
         pdf = verified_pdf(resume)
-        result = asyncio.run(analyzer(pdf, config))
+        result = asyncio.run(analyzer(pdf, config, gemini_503s=job["gemini_503s"],
+                                     before_request=lambda provider: asyncio.to_thread(charge, provider),
+                                     on_throttle=lambda provider, seconds: asyncio.to_thread(throttle, provider, seconds),
+                                     before_render=lambda provider: asyncio.to_thread(check_capacity, provider)))
         with factory() as db:
-            finish(db, job, result=result)
+            finish(db, job, result=result, config=config)
     except (Problem, ProviderFailure) as exc:
         error = exc if isinstance(exc, ProviderFailure) else ProviderFailure("DOCUMENT_UNREADABLE", retry=False)
         with factory() as db:
-            finish(db, job, error=error)
+            finish(db, job, error=error, config=config, dispatched=dispatched)
     return True
 
 

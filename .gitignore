@@ -90,3 +90,4 @@ tmp/
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+/.vscode/

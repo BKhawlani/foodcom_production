@@ -6,7 +6,7 @@ import { formatDate, normalizeLanguage } from '../shared/i18n'
 import { Button, Checkbox, Input, Radio, SearchInput, Select } from '../shared/ui/controls'
 import { DataTable, Pagination, TableBody, TableCell, TableHeader, TableHeading, TableRow, Tabs } from '../shared/ui/data-display'
 import { Avatar, Divider, EmptyState, ErrorState, Skeleton, StatusIndicator, Toast } from '../shared/ui/feedback'
-import { Dialog, Drawer, DropdownMenu, Tooltip } from '../shared/ui/overlays'
+import { Dialog, DropdownMenu, Tooltip } from '../shared/ui/overlays'
 import './showcase.css'
 
 const rows = [
@@ -31,7 +31,7 @@ export default function Showcase() {
   const [filters, setFilters] = useState(defaultFilters)
   const [density, setDensity] = useState('compact')
   const [page, setPage] = useState(1)
-  const [overlay, setOverlay] = useState<'dialog' | 'drawer' | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [toast, setToast] = useState(false)
   const term = search.trim().toLocaleLowerCase(language)
   const visibleRows = rows.filter((row) =>
@@ -62,7 +62,7 @@ export default function Showcase() {
           <div className="showcase-actions">
             <Button variant="primary" onClick={() => { setFilters({ field, archived }); setPage(1) }}>{t('primary')}</Button>
             <Button onClick={reset}>{t('secondary')}</Button>
-            <Button variant="danger" onClick={() => setOverlay('dialog')}>{t('danger')}</Button>
+            <Button variant="danger" onClick={() => setDialogOpen(true)}>{t('danger')}</Button>
             <Button loading>{t('loading')}</Button>
           </div>
           <div className="showcase-fields">
@@ -91,8 +91,7 @@ export default function Showcase() {
                 { id: 'reset', label: t('secondary'), icon: <RotateCw aria-hidden="true" />, onSelect: reset },
                 { id: 'notice', label: t('showToast'), onSelect: () => setToast(true) },
               ]} />
-            <Button onClick={() => setOverlay('dialog')}>{t('showDialog')}</Button>
-            <Button onClick={() => setOverlay('drawer')}>{t('showDrawer')}</Button>
+            <Button onClick={() => setDialogOpen(true)}>{t('showDialog')}</Button>
             <Button onClick={() => setToast(true)}>{t('showToast')}</Button>
             <Tooltip label={t('tooltipExample')} descriptive>
               {(id) => <Button iconOnly aria-label={t('moreInfo')} aria-describedby={id}><CircleHelp aria-hidden="true" /></Button>}
@@ -136,8 +135,7 @@ export default function Showcase() {
           </div> },
         ]} />
       </section>
-      <Dialog title={t('showDialog')} open={overlay === 'dialog'} onClose={() => setOverlay(null)}><p>{t('overlayBody')}</p></Dialog>
-      <Drawer title={t('showDrawer')} open={overlay === 'drawer'} onClose={() => setOverlay(null)}><p>{t('overlayBody')}</p></Drawer>
+      <Dialog title={t('showDialog')} open={dialogOpen} onClose={() => setDialogOpen(false)}><p>{t('overlayBody')}</p></Dialog>
       <Toast message={toast ? t('notice') : null} onDismiss={() => setToast(false)} />
     </div>
   )

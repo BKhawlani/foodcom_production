@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Briefcase, Ellipsis } from 'lucide-react'
@@ -6,12 +6,13 @@ import { usePermissions } from '../../app/permissions'
 import { management } from '../../data/management-api'
 import type { Job, JobInput } from '../../data/management-api'
 import { Button, Input } from '../../shared/ui/controls'
-import { Drawer, DropdownMenu } from '../../shared/ui/overlays'
+import { Dialog, DropdownMenu } from '../../shared/ui/overlays'
 import { Confirm, Issue, ListHeader, ListState, useWork } from './workspace'
 import type { MessageKey } from '../../shared/i18n'
 
 export default function Jobs() {
   const { t } = useTranslation()
+  const formId = useId()
   const can = usePermissions()
   const work = useWork('jobs')
   const query = useQuery({ queryKey: ['jobs'], queryFn: ({ signal }) => management.jobs(signal), retry: false })
@@ -54,15 +55,17 @@ export default function Jobs() {
         </tr>)}</tbody>
       </table>}
     </div>
-    <Drawer open={!!pane} title={t(!active ? 'jobCreate' : pane?.editing ? 'jobEdit' : 'jobDetails')}
+    <Dialog open={!!pane} size="wide" title={t(!active ? 'jobCreate' : pane?.editing ? 'jobEdit' : 'jobDetails')}
+      showCancel={pane?.editing} protectChanges={pane?.editing && !work.pending}
+      footer={pane?.editing && <Button variant="primary" type="submit" form={formId} loading={work.pending}>{t('adminSave')}</Button>}
       onClose={() => work.close(() => setPane(null))}>
       <Issue error={work.error} />
-      {pane?.editing ? <JobForm key={active?.id ?? 'new'} job={active} pending={work.pending}
+      {pane?.editing ? <JobForm key={active?.id ?? 'new'} id={formId} job={active}
         save={body => void work.perform(() => management.saveJob(active?.id, body, work.csrf), () => setPane(null))} /> :
         active && <dl className="admin-details">
           {jobFields.map(([name, label]) => <div key={name}><dt>{t(label)}</dt><dd><bdi>{active[name] ?? t('unavailable')}</bdi></dd></div>)}
         </dl>}
-    </Drawer>
+    </Dialog>
     <Confirm work={work} />
   </section>
 }
@@ -72,9 +75,9 @@ const jobFields: [keyof JobInput, MessageKey, number][] = [
   ['employment_type', 'jobEmployment', 100], ['description', 'jobDescription', 12000], ['requirements', 'jobRequirements', 12000],
 ]
 
-function JobForm({ job, pending, save }: { job?: Job; pending: boolean; save: (body: JobInput) => void }) {
+function JobForm({ id, job, save }: { id: string; job?: Job; save: (body: JobInput) => void }) {
   const { t } = useTranslation()
-  return <form className="admin-form" onSubmit={event => {
+  return <form id={id} className="admin-form" onSubmit={event => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const value = (name: keyof JobInput) => String(form.get(name) ?? '').trim() || null
@@ -86,6 +89,5 @@ function JobForm({ job, pending, save }: { job?: Job; pending: boolean; save: (b
     {jobFields.map(([name, label, limit]) => limit > 1000 ?
       <label key={name}>{t(label)}<textarea name={name} maxLength={limit} defaultValue={job?.[name] ?? ''} /></label> :
       <Input key={name} label={t(label)} name={name} maxLength={limit} required={name === 'title'} defaultValue={job?.[name] ?? ''} />)}
-    <Button variant="primary" type="submit" loading={pending}>{t('adminSave')}</Button>
   </form>
 }

@@ -16,6 +16,9 @@
 **/.ruff_cache/
 **/.env*
 **/.dev.vars*
+**/.git
+**/.git/**
+**/.aws/**
 **/credentials/
 **/secrets/
 **/private/
@@ -28,5 +31,7 @@
 **/*.backup
 **/*.key
 **/*.pem
+**/*.crt
+**/*.cer
 **/*.p12
 **/*.pfx

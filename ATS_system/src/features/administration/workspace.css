@@ -4,7 +4,7 @@
   min-inline-size: 0;
 }
 
-.admin-intro, .admin-toolbar, .admin-pages, .admin-actions, .admin-form-actions {
+.admin-intro, .admin-toolbar, .admin-pages, .admin-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -56,7 +56,8 @@
 .admin-error { color: var(--danger, #9b2626); }
 .admin-form, .admin-loading, .admin-section { display: grid; gap: 1rem; min-inline-size: 0; }
 .admin-form fieldset { border: 1px solid var(--border, #dce4e2); border-radius: .5rem; padding: .875rem; min-inline-size: 0; }
-.admin-form-actions { justify-content: flex-end; }
+.admin-choices { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.admin-choices .choice { min-inline-size: 0; overflow-wrap: anywhere; }
 .admin-section { padding: 1rem; }
 .admin-loading { padding: 1rem; }
 .admin-form textarea { width: 100%; resize: vertical; min-block-size: 6rem; padding: .5rem; border-radius: .5rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border, #dce4e2); }

@@ -12,9 +12,13 @@ type OverlayProps = {
   closeLabel?: string
   children: ReactNode
   footer?: ReactNode
+  size?: 'wide'
 }
 
-function Modal({ open, onClose, title, closeLabel, children, footer, id, drawer }: OverlayProps & { drawer?: boolean }) {
+function Modal({ open, onClose, title, closeLabel, children, footer, id, size, drawer, onChange }: OverlayProps & {
+  drawer?: boolean
+  onChange?: () => void
+}) {
   const { t } = useTranslation()
   const titleId = useId()
   const ref = useRef<HTMLDialogElement>(null)
@@ -28,7 +32,9 @@ function Modal({ open, onClose, title, closeLabel, children, footer, id, drawer 
 
   return (
     <dialog ref={ref} id={id} className={drawer ? 'modal drawer' : 'modal'}
+      data-size={size}
       aria-labelledby={titleId}
+      onChange={onChange}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onPointerDown={(event) => { backdropPress.current = event.target === event.currentTarget }}
       onClick={(event) => {
@@ -47,8 +53,37 @@ function Modal({ open, onClose, title, closeLabel, children, footer, id, drawer 
   )
 }
 
-export function Dialog(props: OverlayProps) {
-  return <Modal {...props} />
+export function Dialog({ protectChanges, showCancel, onClose, footer, ...props }: OverlayProps & {
+  protectChanges?: boolean
+  showCancel?: boolean
+}) {
+  const { t } = useTranslation()
+  const changed = useRef(false)
+  const [discard, setDiscard] = useState(false)
+  useLayoutEffect(() => {
+    if (!props.open) {
+      changed.current = false
+      setDiscard(false)
+    }
+  }, [props.open])
+
+  function requestClose() {
+    if (protectChanges && changed.current) setDiscard(true)
+    else onClose()
+  }
+
+  return <>
+    <Modal {...props} onClose={requestClose} onChange={protectChanges ? () => { changed.current = true } : undefined}
+      footer={showCancel ? <><Button onClick={requestClose}>{t('cancel')}</Button>{footer}</> : footer} />
+    {discard && props.open && <Modal open title={t('adminDiscardChanges')} onClose={() => setDiscard(false)} footer={<>
+      <Button onClick={() => setDiscard(false)}>{t('adminKeepEditing')}</Button>
+      <Button variant="danger" onClick={() => {
+        changed.current = false
+        setDiscard(false)
+        onClose()
+      }}>{t('adminDiscardChanges')}</Button>
+    </>}><p>{t('adminDiscardBody')}</p></Modal>}
+  </>
 }
 
 export function Drawer(props: OverlayProps) {

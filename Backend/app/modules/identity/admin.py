@@ -1,18 +1,21 @@
 from datetime import datetime, timedelta
+from re import fullmatch
 from secrets import token_hex
 from typing import Annotated, Generic, TypeVar
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import EmailStr, Field, SecretStr, StringConstraints
-from sqlalchemy import delete, func, select, update
+from pydantic import EmailStr, Field, StringConstraints
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.config import get_settings
 from app.core import DB, Problem, advisory, audit, digest, envelope, filter_text, require_record, rows
 from app.database import new_id, now
 from app.database_schema import audit_logs, password_reset_tokens, permissions, role_permissions
 from app.database_schema import roles, sessions, settings, user_roles, users
 from app.modules.identity.access import (
-    SUPER, Actor, Body, allow, current, hasher, need, revoke_all, rights,
+    IDENTITY_LOCK, ROLES, SUPER, Actor, Body, MutationReceipt, NewPassword, allow, can_manage_target,
+    current, hasher, invalidate_security, need, revoke_all, rights,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["Administration"])
@@ -24,7 +27,7 @@ Size = Annotated[int, Query(ge=1, le=100)]
 class UserCreate(Body):
     name: Name
     email: EmailStr
-    password: Annotated[SecretStr, Field(min_length=12, max_length=256)]
+    password: NewPassword
     roleIds: list[str] = Field(default_factory=list, max_length=25)
 
 
@@ -134,8 +137,7 @@ def wrap_user(db, user):
 
 
 def guard_target(db, actor, user_id):
-    assigned, grants = rights(db, user_id, effective=False)
-    if SUPER not in actor["roles"] and (SUPER in assigned or not grants <= actor["permissions"]):
+    if not can_manage_target(db, actor, user_id):
         raise Problem(403, "FORBIDDEN")
 
 
@@ -157,7 +159,7 @@ def assert_role_assignment(db, actor, role_id):
 
 
 def writer(request, db, permission):
-    advisory(db, "identity-admin")
+    advisory(db, IDENTITY_LOCK)
     actor = current(request, db)
     allow(actor, permission)
     return actor
@@ -165,9 +167,17 @@ def writer(request, db, permission):
 
 def commit_user(db, request, actor, user_id, action):
     audit(db, request, action, "user", user_id, actor["id"])
-    result = wrap_user(db, require_record(db, users, user_id))
+    result = {"id": user_id}
+    if "admin.users.read" in actor["permissions"]:
+        result = wrap_user(db, require_record(db, users, user_id))
     db.commit()
     return envelope(result)
+
+
+@router.get("/content", status_code=204)
+def content_access(actor: Actor):
+    if SUPER not in actor["roles"]:
+        raise Problem(403, "FORBIDDEN")
 
 
 @router.get("/users", response_model=UserPage)
@@ -182,7 +192,7 @@ def users_list(db: DB, actor: Annotated[dict, Depends(need("admin.users.read"))]
                      "pageSize": pageSize, "total": total})
 
 
-@router.post("/users", status_code=201, response_model=UserEnvelope)
+@router.post("/users", status_code=201, response_model=AdminEnvelope[UserData | MutationReceipt])
 def user_create(body: UserCreate, request: Request, db: DB):
     actor = writer(request, db, "admin.users.create")
     if body.roleIds:
@@ -211,7 +221,7 @@ def user_detail(user_id: str, db: DB, actor: Annotated[dict, Depends(need("admin
     return envelope(wrap_user(db, require_record(db, users, user_id)))
 
 
-@router.patch("/users/{user_id}", response_model=UserEnvelope)
+@router.patch("/users/{user_id}", response_model=AdminEnvelope[UserData | MutationReceipt])
 def user_update(user_id: str, body: UserPatch, request: Request, db: DB):
     actor = writer(request, db, "admin.users.update")
     guard_target(db, actor, user_id)
@@ -233,7 +243,7 @@ def update_account(db, user_id, body):
         if db.scalar(select(users.c.id).where(users.c.email == fields["email"], users.c.id != user_id)):
             raise Problem(409, "EMAIL_IN_USE")
         if fields["email"] != user["email"]:
-            revoke_all(db, user_id)
+            invalidate_security(db, [user_id])
     db.execute(update(users).where(users.c.id == user_id).values(**fields, updated_at=now()))
 
 
@@ -248,24 +258,22 @@ def change_state(request, db, user_id, action):
         values["deleted_at"] = now()
     db.execute(update(users).where(users.c.id == user_id).values(**values))
     assert_admin_remains(db)
-    if not values["active"]:
-        revoke_all(db, user_id)
-        db.execute(update(password_reset_tokens).where(password_reset_tokens.c.user_id == user_id)
-                   .values(revoked_at=now()))
+    if user["active"] != values["active"] or action == "deleted":
+        invalidate_security(db, [user_id])
     return commit_user(db, request, actor, user_id, f"admin.user_{action}")
 
 
-@router.post("/users/{user_id}/activate", response_model=UserEnvelope)
+@router.post("/users/{user_id}/activate", response_model=AdminEnvelope[UserData | MutationReceipt])
 def activate(user_id: str, request: Request, db: DB):
     return change_state(request, db, user_id, "activated")
 
 
-@router.post("/users/{user_id}/deactivate", response_model=UserEnvelope)
+@router.post("/users/{user_id}/deactivate", response_model=AdminEnvelope[UserData | MutationReceipt])
 def deactivate(user_id: str, request: Request, db: DB):
     return change_state(request, db, user_id, "deactivated")
 
 
-@router.delete("/users/{user_id}", response_model=UserEnvelope)
+@router.delete("/users/{user_id}", response_model=AdminEnvelope[UserData | MutationReceipt])
 def soft_delete(user_id: str, request: Request, db: DB):
     return change_state(request, db, user_id, "deleted")
 
@@ -282,6 +290,7 @@ def reset_password(user_id: str, request: Request, db: DB):
                password_reset_tokens.c.revoked_at.is_(None)).values(revoked_at=now()))
     db.execute(password_reset_tokens.insert().values(
         id=new_id(), user_id=user_id, token_hash=digest(token), expires_at=expiry,
+        issuer_id=actor["id"], security_version=user["security_version"], issuer_security_version=actor["security_version"],
     ))
     audit(db, request, "admin.password_reset_issued", "user", user_id, actor["id"])
     db.commit()
@@ -336,14 +345,18 @@ def alter_user_role(user_id, role_id, request, db, assign):
     if require_record(db, users, user_id)["deleted_at"]:
         raise Problem(404, "NOT_FOUND")
     assert_role_assignment(db, actor, role_id)
-    if assign:
-        db.execute(insert(user_roles).values(user_id=user_id, role_id=role_id).on_conflict_do_nothing())
-    else:
-        db.execute(delete(user_roles).where(user_roles.c.user_id == user_id, user_roles.c.role_id == role_id))
+    change_membership(db, user_id, role_id, assign)
     assert_admin_remains(db)
     audit(db, request, "admin.role_assigned" if assign else "admin.role_removed",
           "user", user_id, actor["id"], roleId=role_id)
     db.commit()
+
+
+def change_membership(db, user_id, role_id, assign):
+    statement = (insert(user_roles).values(user_id=user_id, role_id=role_id).on_conflict_do_nothing() if assign
+                 else delete(user_roles).where(user_roles.c.user_id == user_id, user_roles.c.role_id == role_id))
+    if db.execute(statement).rowcount:
+        invalidate_security(db, [user_id])
 
 
 @router.put("/users/{user_id}/roles/{role_id}", status_code=204)
@@ -357,30 +370,40 @@ def remove_role(user_id: str, role_id: str, request: Request, db: DB):
 
 
 def wrap_role(db, row):
-    return {**row, "permissionIds": sorted(role_grants(db, row["id"]))}
+    return {key: row[key] for key in ("id", "name", "system", "created_at", "updated_at")} | {
+        "permissionIds": sorted(role_grants(db, row["id"])),
+    }
+
+
+def role_order():
+    return case({role_id: index for index, role_id in enumerate(ROLES)},
+                value=roles.c.id, else_=len(ROLES)), roles.c.name, roles.c.id
 
 
 @router.get("/role-options")
-def role_options(db: DB, actor: Actor):
-    if not actor["permissions"].intersection({"admin.users.read", "admin.roles.manage"}):
+def role_options(db: DB, actor: Actor, assignedOnly: bool = False):
+    stmt = select(roles.c.id, roles.c.name)
+    if assignedOnly:
+        stmt = stmt.where(roles.c.id.in_(actor["roles"]))
+    elif not actor["permissions"].intersection({"admin.users.read", "admin.roles.read"}):
         raise Problem(403, "FORBIDDEN")
-    return envelope(rows(db, select(roles.c.id, roles.c.name).order_by(roles.c.name, roles.c.id)))
+    return envelope(rows(db, stmt.order_by(*role_order())))
 
 
 @router.get("/roles", response_model=AdminEnvelope[AdminPage[RoleData]])
-def list_roles(db: DB, actor: Annotated[dict, Depends(need("admin.roles.manage"))],
+def list_roles(db: DB, actor: Annotated[dict, Depends(need("admin.roles.read"))],
                page: Page = 1, pageSize: Size = 25, q: Annotated[str | None, Query(max_length=200)] = None):
     stmt = select(roles)
     if q:
         stmt = stmt.where(roles.c.name.icontains(q, autoescape=True))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    result = rows(db, stmt.order_by(roles.c.name, roles.c.id).offset((page-1)*pageSize).limit(pageSize))
+    result = rows(db, stmt.order_by(*role_order()).offset((page-1)*pageSize).limit(pageSize))
     return envelope({"items": [wrap_role(db, item) for item in result],
                      "page": page, "pageSize": pageSize, "total": total})
 
 
 @router.get("/roles/{role_id}", response_model=AdminEnvelope[RoleData])
-def role_detail(role_id: str, db: DB, actor: Annotated[dict, Depends(need("admin.roles.manage"))]):
+def role_detail(role_id: str, db: DB, actor: Annotated[dict, Depends(need("admin.roles.read"))]):
     return envelope(wrap_role(db, require_record(db, roles, role_id)))
 
 
@@ -398,29 +421,75 @@ def write_role(body, request, db, role_id=None):
         raise Problem(409, "ROLE_NAME_IN_USE")
     if role_id:
         existing = require_record(db, roles, role_id)
-        if existing["system"] or not role_grants(db, role_id) <= actor["permissions"]:
+        previous = role_grants(db, role_id)
+        if existing["system"] or not previous <= actor["permissions"]:
             raise Problem(403, "FORBIDDEN")
         db.execute(update(roles).where(roles.c.id == role_id).values(name=name, updated_at=now()))
-        db.execute(delete(role_permissions).where(role_permissions.c.role_id == role_id))
+        if grants != previous:
+            invalidate_security(db, select(user_roles.c.user_id).where(user_roles.c.role_id == role_id))
+            db.execute(delete(role_permissions).where(role_permissions.c.role_id == role_id,
+                                                    role_permissions.c.permission_id.in_(previous - grants)))
     else:
         role_id = new_id()
+        previous = set()
         db.execute(roles.insert().values(id=role_id, name=name))
-    for grant in sorted(grants):
+    for grant in sorted(grants - previous):
         db.execute(role_permissions.insert().values(role_id=role_id, permission_id=grant))
     audit(db, request, "admin.role_permissions_changed", "role", role_id, actor["id"])
-    result = wrap_role(db, require_record(db, roles, role_id))
+    result = {"id": role_id}
+    if "admin.roles.read" in actor["permissions"]:
+        result = wrap_role(db, require_record(db, roles, role_id))
     db.commit()
     return envelope(result)
 
 
-@router.post("/roles", status_code=201, response_model=AdminEnvelope[RoleData])
+@router.post("/roles", status_code=201, response_model=AdminEnvelope[RoleData | MutationReceipt])
 def create_role(body: RoleWrite, request: Request, db: DB):
     return write_role(body, request, db)
 
 
-@router.patch("/roles/{role_id}", response_model=AdminEnvelope[RoleData])
+@router.patch("/roles/{role_id}", response_model=AdminEnvelope[RoleData | MutationReceipt])
 def update_role(role_id: str, body: RoleWrite, request: Request, db: DB):
     return write_role(body, request, db, role_id)
+
+
+@router.delete("/test-roles/{role_id}", status_code=204, include_in_schema=False)
+def delete_test_role(role_id: str, request: Request, db: DB):
+    if not get_settings().local:
+        raise Problem(404, "NOT_FOUND")
+    actor = writer(request, db, "admin.roles.manage")
+    if SUPER not in actor["roles"]:
+        raise Problem(403, "FORBIDDEN")
+
+    role = require_record(db, roles, role_id, lock=True)
+    fixture = fullmatch(r"Synthetic (Role|Portal Audit) ([0-9a-f]{8})", role["name"])
+    if role["system"] or not fixture:
+        raise Problem(409, "NOT_TEST_ROLE")
+    creator = db.scalar(select(audit_logs.c.actor_id).where(
+        audit_logs.c.entity_type == "role", audit_logs.c.entity_id == role_id,
+        audit_logs.c.action == "admin.role_permissions_changed",
+    ).order_by(audit_logs.c.created_at, audit_logs.c.id).limit(1))
+    if creator != actor["id"]:
+        raise Problem(409, "NOT_TEST_ROLE")
+
+    kind, suffix = fixture.groups()
+    address = f"{'viewer' if kind == 'Role' else 'ats-onboard'}-{suffix}@example.com"
+    expected_grants = {"ats.jobs.read"} if kind == "Role" else {"ats.jobs.read", "admin.audit.read"}
+    grants = role_grants(db, role_id)
+    if grants and grants != expected_grants:
+        raise Problem(409, "NOT_TEST_ROLE")
+    assignments = rows(db, select(users.c.email, users.c.active, users.c.deleted_at)
+                       .join(user_roles, user_roles.c.user_id == users.c.id)
+                       .where(user_roles.c.role_id == role_id))
+    if any(item["email"] != address or item["active"] or not item["deleted_at"] for item in assignments):
+        raise Problem(409, "ROLE_IN_USE")
+
+    invalidate_security(db, select(user_roles.c.user_id).where(user_roles.c.role_id == role_id))
+    db.execute(delete(user_roles).where(user_roles.c.role_id == role_id))
+    db.execute(delete(role_permissions).where(role_permissions.c.role_id == role_id))
+    db.execute(delete(roles).where(roles.c.id == role_id))
+    audit(db, request, "admin.test_role_deleted", "role", role_id, actor["id"], name=role["name"])
+    db.commit()
 
 
 @router.get("/permissions", response_model=AdminEnvelope[list[PermissionData]])

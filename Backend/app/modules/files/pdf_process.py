@@ -2,18 +2,32 @@
 import ctypes
 import errno
 import json
+import re
 import resource
 import sys
 
 import pymupdf
 
 MAX_IMAGE_OUTPUT = 10_000_000
+MAX_OUTPUT = 10_001_000
+MAX_STREAM = 32 * 1024**2
+MAX_STREAMS = 96 * 1024**2
+MAX_IMAGE_PIXELS = 20_000_000
+MAX_DOCUMENT_PIXELS = 50_000_000
+ACTIVE_NAMES = {
+    b"JS", b"JavaScript", b"Launch", b"OpenAction", b"AA", b"RichMedia", b"EmbeddedFiles", b"EmbeddedFile",
+    b"Filespec", b"EF", b"AF", b"XFA", b"SubmitForm", b"ImportData", b"GoToR", b"GoToE", b"Rendition",
+    b"Movie", b"Sound", b"3D",
+}
+TOKEN = re.compile(rb"%[^\r\n]*|<<|<[0-9a-fA-F\x00\t\n\f\r ]*>|\(|/([^\x00\t\n\f\r ()<>\[\]{}/%]+)")
+NAME_ESCAPE = re.compile(rb"#([0-9a-fA-F]{2})")
 
 
 def sandbox():
     resource.setrlimit(resource.RLIMIT_CPU, (8, 9))
     resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_OUTPUT, MAX_OUTPUT))
     lib = ctypes.CDLL("libseccomp.so.2")
     lib.seccomp_init.argtypes = [ctypes.c_uint32]
     lib.seccomp_init.restype = ctypes.c_void_p
@@ -26,7 +40,8 @@ def sandbox():
     deny = 0x00050000 | errno.EPERM
     for name in (b"socket", b"socketpair", b"io_uring_setup", b"execve", b"execveat",
                  b"open", b"openat", b"openat2", b"creat", b"fork", b"vfork", b"clone", b"clone3",
-                 b"ptrace", b"process_vm_readv", b"process_vm_writev"):
+                 b"ptrace", b"process_vm_readv", b"process_vm_writev", b"open_by_handle_at", b"pidfd_getfd",
+                 b"unshare", b"setns", b"bpf"):
         syscall = lib.seccomp_syscall_resolve_name(name)
         if syscall >= 0 and lib.seccomp_rule_add(ctx, deny, syscall, 0) != 0:
             raise RuntimeError("sandbox")
@@ -34,24 +49,72 @@ def sandbox():
         raise RuntimeError("sandbox")
 
 
+def inspect_names(source):
+    position = 0
+    while match := TOKEN.search(source, position):
+        position = match.end()
+        name = match[1]
+        if name is not None:
+            name = NAME_ESCAPE.sub(lambda code: bytes([int(code[1], 16)]), name)
+            if name in ACTIVE_NAMES:
+                raise ValueError("active PDF")
+        elif match[0] == b"(":
+            depth = 1
+            while depth and position < len(source):
+                char = source[position]
+                position += 1
+                if char == ord("\\"):
+                    position += 1
+                elif char == ord("("):
+                    depth += 1
+                elif char == ord(")"):
+                    depth -= 1
+            if depth:
+                raise ValueError("malformed PDF string")
+
+
+def image_pixels(width, height):
+    if not 0 < width <= 10000 or not 0 < height <= 10000 or width * height > MAX_IMAGE_PIXELS:
+        raise ValueError("image dimensions")
+    return width * height
+
+
 def inspect(pdf, render):
-    if not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-4096:]:
+    if not re.match(rb"%PDF-(?:1\.[0-7]|2\.0)[\r\n]", pdf) or not pdf.rstrip(b"\x00\t\n\f\r ").endswith(b"%%EOF"):
         raise ValueError("signature")
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
-        if not doc.is_pdf or doc.needs_pass or doc.is_repaired or not 1 <= doc.page_count <= 5:
+        if (not doc.is_pdf or doc.needs_pass or doc.is_encrypted or doc.is_repaired or not 1 <= doc.page_count <= 5
+                or doc.xref_get_key(-1, "Encrypt")[0] != "null"):
             raise ValueError("structure")
         if doc.xref_length() > 20000 or doc.embfile_count():
             raise ValueError("embedded or too complex")
-        active_keys = {"JS", "JavaScript", "Launch", "OpenAction", "AA", "RichMedia", "EmbeddedFiles", "XFA"}
+        parsed, unpacked = 0, 0
         for xref in range(1, doc.xref_length()):
-            if active_keys.intersection(doc.xref_get_keys(xref)):
-                raise ValueError("active PDF")
+            obj = doc.xref_object(xref, compressed=True).encode("utf-8")
+            parsed += len(obj)
+            if len(obj) > 512 * 1024 or parsed > 12 * 1024**2:
+                raise ValueError("object limit")
+            inspect_names(obj)
+            if doc.xref_get_key(xref, "Subtype") == ("name", "/Image"):
+                width = doc.xref_get_key(xref, "Width")[1]
+                height = doc.xref_get_key(xref, "Height")[1]
+                image_pixels(int(width), int(height))
+            if doc.xref_is_stream(xref):
+                size = len(doc.xref_stream(xref))
+                unpacked += size
+                if size > MAX_STREAM or unpacked > MAX_STREAMS:
+                    raise ValueError("decoded stream limit")
         counts = []
         images = []
+        pixels = 0
         for page in doc:
             rect = page.rect
             if rect.width <= 0 or rect.height <= 0 or max(rect.width, rect.height) > 14400:
                 raise ValueError("dimensions")
+            for image in page.get_image_info():
+                pixels += image_pixels(image["width"], image["height"])
+                if pixels > MAX_DOCUMENT_PIXELS:
+                    raise ValueError("document image limit")
             if render:
                 scale = min(150 / 72, 2600 / max(rect.width, rect.height),
                             (4_000_000 / (rect.width * rect.height)) ** 0.5)

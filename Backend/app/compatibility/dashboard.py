@@ -63,8 +63,8 @@ def latest_resume(db, resume_id):
     return one(db, last_for(resume_extractions, resume_id)), one(db, last_for(ai_jobs, resume_id))
 
 
-def state(extraction, task):
-    return "completed" if extraction else (task["status"] if task else None)
+def state(extraction, task, waiting_at=None):
+    return "completed" if extraction else (task["status"] if task else "pending" if waiting_at else None)
 
 
 def submitted(candidate, application=None):
@@ -108,7 +108,8 @@ def app_history_for(db, candidate_id):
 def resume_summary(resume, extraction, task):
     return {
         "id": resume["id"], "fileName": resume["filename"],
-        "language": locale(extraction["language"]) if extraction else None, "status": state(extraction, task),
+        "language": locale(extraction["language"]) if extraction else None,
+        "status": state(extraction, task, resume["ai_waiting_at"]),
         "provider": extraction["provider"] if extraction else None,
         "analyzedAt": instant(extraction["created_at"]) if extraction else None,
         "contentAvailable": resume["storage_state"] == "ready",
@@ -154,9 +155,9 @@ def candidate_list(request: Request, actor: Actor, db: DB,
     ).order_by(applications.c.submitted_at.desc(), applications.c.id).limit(1).correlate(candidates).scalar_subquery()
     current = applications.alias("current_application")
     stmt = select(candidates, current.c.id.label("app_id"), current.c.resume_id, current.c.preferred_field,
-                  current.c.submitted_at, current.c.submitted_identity).select_from(candidates).outerjoin(
+                  current.c.submitted_at, current.c.submitted_identity, resumes.c.ai_waiting_at).select_from(candidates).outerjoin(
         current, current.c.id == latest,
-    )
+    ).outerjoin(resumes, resumes.c.id == current.c.resume_id)
     if q:
         stmt = stmt.where(filter_text([candidates.c.name, candidates.c.email, candidates.c.phone, candidates.c.city], q.strip()))
     if field:
@@ -175,7 +176,7 @@ def candidate_list(request: Request, actor: Actor, db: DB,
             "yearsOfExperience": data.get("years_of_experience"), "education": data.get("highest_education"),
             "specialization": data.get("specialization"), "skills": data.get("skills"),
             "applicationCount": count, "latestApplicationId": row["app_id"], "resumeId": resume_id,
-            "appliedAt": instant(row["submitted_at"]), "analysisStatus": state(extraction, task),
+            "appliedAt": instant(row["submitted_at"]), "analysisStatus": state(extraction, task, row["ai_waiting_at"]),
         })
     return page_data(result, total, page, size, as_of)
 
@@ -358,10 +359,15 @@ def overview_data(db, period):
         resume_extractions.c.resume_id == active_resume.c.resume_id).correlate(active_resume).exists()
     analyzed = db.scalar(select(func.count()).select_from(active_resume).where(
         or_(latest_state == "completed", has_extraction)))
-    awaiting = db.scalar(select(func.count()).select_from(active_resume).where(latest_state.in_(["pending", "retrying"]), ~has_extraction))
+    waiting = select(resumes.c.id).where(resumes.c.id == active_resume.c.resume_id,
+                                         resumes.c.ai_waiting_at.is_not(None)).correlate(active_resume).exists()
+    awaiting = db.scalar(select(func.count()).select_from(active_resume).where(
+        or_(latest_state.in_(["pending", "retrying"]), waiting), ~has_extraction))
     recent = []
-    recent_apps = rows(db, date_query(select(applications, candidates.c.name)
-                                     .join(candidates).where(*where), applications.c.submitted_at, applications.c.id).limit(6))
+    recent_apps = rows(db, date_query(select(applications, candidates.c.name, resumes.c.ai_waiting_at)
+                                     .join(candidates, candidates.c.id == applications.c.candidate_id)
+                                     .join(resumes, resumes.c.id == applications.c.resume_id)
+                                     .where(*where), applications.c.submitted_at, applications.c.id).limit(6))
     for item in recent_apps:
         extracted, task = latest_resume(db, item["resume_id"])
         recent.append({"candidateId": item["candidate_id"], "candidateName": item["name"],
@@ -369,7 +375,7 @@ def overview_data(db, period):
                        "submittedAt": instant(item["submitted_at"]), "preferredField": item["preferred_field"],
                        "currentTitle": extracted["data"].get("current_job_title") if extracted else None,
                        "resumeId": item["resume_id"], "resumeLanguage": locale(extracted["language"]) if extracted else None,
-                       "analysisStatus": state(extracted, task)})
+                       "analysisStatus": state(extracted, task, item["ai_waiting_at"])})
     counts = dict(db.execute(select(ai_jobs.c.status, func.count()).group_by(ai_jobs.c.status)).all())
     return envelope({
         "asOf": instant(as_of), "reportingTimeZone": config.reporting_timezone, "range": period,

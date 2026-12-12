@@ -45,7 +45,7 @@ test('portal home and module switcher expose only available modules', async ({ p
   await expect(page.getByText('الوصول مرفوض', { exact: true })).toBeVisible()
 })
 
-test('ATS manager can onboard, edit, assign and revoke access without global escalation', async ({ page, browser }) => {
+test('ATS managers can edit and revoke access, and shared account linking requires general read access', async ({ page, browser }) => {
   test.skip(!adminEmail || !adminPassword, 'A disposable local Super Admin was not supplied')
   expect(['localhost', '127.0.0.1']).toContain(new URL(origin).hostname)
   const owner = await login(page.request, adminEmail!, adminPassword!)
@@ -90,33 +90,44 @@ test('ATS manager can onboard, edit, assign and revoke access without global esc
     const shared = (await existing.json()).data
     existingId = shared.id
     const lookup = await managerPage.request.get('/api/v1/ats-users?q=' + encodeURIComponent(shared.email))
-    expect((await lookup.json()).data.items).toEqual([
-      expect.objectContaining({ id: existingId, atsAccess: false, canEdit: false }),
-    ])
+    expect((await lookup.json()).data.items).toEqual([])
     const existingPath = '/api/v1/ats-users/' + existingId
-    expect((await managerPage.request.patch(existingPath, { headers, data: { name: 'Unauthorized change' } })).status()).toBe(403)
-    const enrolled = await managerPage.request.put(existingPath + '/roles/viewer', { headers })
-    expect(enrolled.status()).toBe(200)
-    expect((await enrolled.json()).data).toMatchObject({ id: existingId, atsAccess: true, roleIds: ['viewer'] })
+    expect((await managerPage.request.patch(existingPath, { headers, data: { name: 'Unauthorized change' } })).status()).toBe(404)
+    expect((await managerPage.request.post('/api/v1/ats-users/link', { headers, data: { email: shared.email, roleId: 'viewer' } })).status()).toBe(403)
 
     await managerPage.goto('/ats/users')
-    await managerPage.getByRole('button', { name: 'Create user', exact: true }).click()
-    const dialog = managerPage.getByRole('dialog')
-    await dialog.locator('[name=name]').fill('Synthetic ATS User ' + suffix)
-    await dialog.locator('[name=email]').fill(accountEmail)
-    await dialog.locator('[name=password]').fill(password)
-    await dialog.getByRole('checkbox', { name: 'Viewer', exact: true }).check()
-    await expect(dialog.getByRole('checkbox', { name: 'Super Admin', exact: true })).toHaveCount(0)
-    const onboarded = managerPage.waitForResponse(response => response.request().method() === 'POST' &&
+    await expect(managerPage.getByRole('button', { name: 'Link existing account' })).toHaveCount(0)
+    await expect(managerPage.getByRole('button', { name: 'Create user', exact: true })).toHaveCount(0)
+
+    await page.goto('/ats/users')
+    await page.getByRole('button', { name: 'Link existing account' }).click()
+    const ownerDialog = page.getByRole('dialog')
+    await ownerDialog.locator('[name=email]').fill(shared.email)
+    await ownerDialog.getByRole('radio', { name: 'Viewer', exact: true }).check()
+    const enrolled = page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/ats-users/link')
+    await ownerDialog.getByRole('button', { name: 'Save changes' }).click()
+    expect((await enrolled).status()).toBe(204)
+    await expect(ownerDialog).not.toBeVisible()
+    await expect(page.getByText(shared.email, { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Create user', exact: true }).click()
+    await ownerDialog.locator('[name=name]').fill('Synthetic ATS User ' + suffix)
+    await ownerDialog.locator('[name=email]').fill(accountEmail)
+    await ownerDialog.locator('[name=password]').fill(password)
+    await ownerDialog.getByRole('checkbox', { name: 'Viewer', exact: true }).check()
+    await expect(ownerDialog.getByRole('checkbox', { name: 'Super Admin', exact: true })).toHaveCount(0)
+    const onboarded = page.waitForResponse(response => response.request().method() === 'POST' &&
       new URL(response.url()).pathname === '/api/v1/ats-users')
-    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await ownerDialog.getByRole('button', { name: 'Save changes' }).click()
     const result = await onboarded
     expect(result.status()).toBe(201)
     targetId = (await result.json()).data.id
     const path = '/api/v1/ats-users/' + targetId
-    await expect(dialog).not.toBeVisible()
+    await expect(ownerDialog).not.toBeVisible()
     await managerPage.getByRole('searchbox', { name: 'Search users' }).fill(accountEmail)
 
+    const dialog = managerPage.getByRole('dialog')
     const actions = managerPage.getByRole('button', { name: /Actions for Synthetic ATS User/ })
     await actions.click()
     await managerPage.getByRole('menuitem', { name: 'Edit', exact: true }).click()
@@ -149,32 +160,38 @@ test('ATS manager can onboard, edit, assign and revoke access without global esc
 
     await login(account.request, accountEmail, password)
     expect((await account.request.get('/api/dashboard/overview')).status()).toBe(200)
+    const sharedPortal = await account.newPage()
+    await language(sharedPortal, 'en')
+    await sharedPortal.goto('/')
+    await expect(sharedPortal.getByRole('link', { name: 'Open ATS', exact: true })).toBeVisible()
     await actions.click()
     await managerPage.getByRole('menuitem', { name: 'Revoke ATS access', exact: true }).click()
     await managerPage.getByRole('dialog').getByRole('button', { name: 'Revoke ATS access', exact: true }).click()
     await expect(managerPage.getByText('No access', { exact: true })).toBeVisible()
-    expect((await account.request.get('/api/dashboard/overview')).status()).toBe(403)
-    const stillSignedIn = await account.request.get('/api/dashboard/session')
-    expect(stillSignedIn.status()).toBe(200)
-    expect((await stillSignedIn.json()).data).toMatchObject({
+    expect((await account.request.get('/api/dashboard/overview')).status()).toBe(401)
+    await sharedPortal.reload()
+    await expect(sharedPortal).toHaveURL(/\/login$/)
+    const signedInAgain = await login(account.request, accountEmail, password)
+    expect(signedInAgain).toMatchObject({
       roleIds: expect.arrayContaining(['viewer', 'recruiter', auditRoleId]), permissions: ['admin.audit.read'],
     })
     expect((await account.request.get('/api/admin/audit-logs')).status()).toBe(200)
-    const sharedPortal = await account.newPage()
-    await language(sharedPortal, 'en')
     await sharedPortal.goto('/')
     await expect(sharedPortal.getByRole('link', { name: 'Open Administration', exact: true })).toBeVisible()
     await expect(sharedPortal.getByRole('link', { name: 'Open ATS', exact: true })).toHaveCount(0)
     expect((await managerPage.request.put(path + '/access', { headers, data: { enabled: true } })).status()).toBe(200)
+    expect((await account.request.get('/api/dashboard/overview')).status()).toBe(401)
+    await login(account.request, accountEmail, password)
     expect((await account.request.get('/api/dashboard/overview')).status()).toBe(200)
   } finally {
     await account.close()
     await managerPage.close()
-    if (existingId) expect((await page.request.delete('/api/admin/users/' + existingId, { headers: ownerHeaders })).status()).toBe(200)
-    if (targetId) expect((await page.request.delete('/api/admin/users/' + targetId, { headers: ownerHeaders })).status()).toBe(200)
-    expect((await page.request.delete('/api/admin/users/' + managerId, { headers: ownerHeaders })).status()).toBe(200)
-    if (auditRoleId) expect((await page.request.patch('/api/admin/roles/' + auditRoleId, { headers: ownerHeaders,
-      data: { name: 'Synthetic Portal Audit ' + suffix, permissionIds: [] },
-    })).status()).toBe(200)
+    try {
+      if (targetId) expect((await page.request.delete('/api/admin/users/' + targetId, { headers: ownerHeaders })).status()).toBe(200)
+      if (auditRoleId) expect((await page.request.delete('/api/admin/test-roles/' + auditRoleId, { headers: ownerHeaders })).status()).toBe(204)
+    } finally {
+      if (existingId) expect((await page.request.delete('/api/admin/users/' + existingId, { headers: ownerHeaders })).status()).toBe(200)
+      expect((await page.request.delete('/api/admin/users/' + managerId, { headers: ownerHeaders })).status()).toBe(200)
+    }
   }
 })

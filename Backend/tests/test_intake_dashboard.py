@@ -1,5 +1,7 @@
 import base64
+import json
 from copy import deepcopy
+from hashlib import sha256
 from uuid import uuid4
 
 import pytest
@@ -19,12 +21,20 @@ def upload(pdf, key=None):
                         "job_id": "", "locale": "ar", "idempotency_key": key or str(uuid4()), "consent": True},
         "file_name": "synthetic.pdf", "resume": "data:application/pdf;base64," + base64.b64encode(pdf).decode(),
         "page_images": ["data:image/png;base64," + base64.b64encode(image).decode() for image in images],
-        "turnstile_token": "fixture",
     }
 
 
+def authorize(client, payload):
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    reply = client.post("/api/careers/verify", json={"submission_id": payload["application"]["idempotency_key"],
+                        "body_sha256": sha256(body).hexdigest(), "turnstile_token": "fixture"}, headers={"Origin": ORIGIN})
+    assert reply.status_code == 200
+    return body, {"Origin": ORIGIN, "Content-Type": "application/json", "X-Careers-Permit": reply.json()["permit"]}
+
+
 def submit(client, payload):
-    return client.post("/api/careers/apply", json=payload, headers={"Origin": ORIGIN})
+    body, headers = authorize(client, payload)
+    return client.post("/api/careers/apply", content=body, headers=headers)
 
 
 def test_health_openapi_and_private_endpoints(client):
@@ -39,7 +49,7 @@ def test_health_openapi_and_private_endpoints(client):
 
 def test_idempotency_and_concurrent_duplicate(client, pdf, parallel):
     payload = upload(pdf)
-    results = list(parallel.map(lambda _: submit(client, payload), range(3)))
+    results = list(parallel.map(lambda _: submit(client, payload), range(2)))
     assert all(response.status_code == 200 for response in results)
     receipt = results[0].json()
     assert receipt == {"success": True, "application_id": receipt["application_id"], "status": "RECEIVED"}

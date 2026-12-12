@@ -4,6 +4,8 @@ import { backendMode } from '../data/http-dashboard'
 import { ErrorState } from '../shared/ui/feedback'
 import { useDemoSession } from './demo-session'
 
+export const contentPath = '/content'
+
 export const routePermissions: Record<string, readonly string[]> = {
   '/dashboard': ['ats.reports.read'],
   '/candidates': ['ats.candidates.read', 'ats.applications.read'],
@@ -20,14 +22,22 @@ export function usePermissions() {
   return (...keys: string[]) => keys.every(key => session?.permissions?.includes(key))
 }
 
+export function useRouteAccess() {
+  const can = usePermissions()
+  const { session } = useDemoSession()
+  return (path: string) => path === contentPath
+    ? backendMode && session?.roleIds?.includes('super-admin') === true
+    : (path === '/admin/roles' && can('admin.roles.read')) || can(...(routePermissions[path] ?? []))
+}
+
 export function AccessDenied() {
   const { t } = useTranslation()
   return <ErrorState title={t('accessDenied')} description={t('accessDeniedBody')} />
 }
 
 export function Restricted({ path, connected = false, children }: { path: string; connected?: boolean; children: ReactNode }) {
-  const can = usePermissions()
-  const denied = (!backendMode && connected) || (backendMode && !can(...(routePermissions[path] ?? [])))
+  const canVisit = useRouteAccess()
+  const denied = (!backendMode && (connected || path === contentPath)) || (backendMode && !canVisit(path))
   return denied ? <AccessDenied /> : children
 }
 
@@ -36,12 +46,13 @@ export const portalModules = [
     pages: ['/dashboard', '/candidates', '/ai-monitor', '/jobs', '/ats/users'] },
   { id: 'admin', label: 'portalAdministration', description: 'portalSystem',
     pages: ['/admin/users', '/admin/roles', '/admin/audit'] },
+  { id: 'content', label: 'portalContent', description: 'portalContentStatus', pages: [contentPath] },
 ] as const
 
 export function usePortalModules() {
-  const can = usePermissions()
+  const canVisit = useRouteAccess()
   return portalModules.flatMap(module => {
-    const to = module.pages.find(path => can(...routePermissions[path]!))
+    const to = module.pages.find(canVisit)
     return to ? [{ ...module, to }] : []
   })
 }

@@ -1,6 +1,6 @@
 import {
   ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
-  ScanLine, Settings2, UsersRound, Briefcase, ShieldCheck, ScrollText, ContactRound,
+  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound,
 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,7 @@ import { useDemoSession } from './demo-session'
 import { backendMode } from '../data/http-dashboard'
 import { usePageLabel } from './page-labels'
 import { useWorkspacePreferences } from './workspace-preferences'
-import { portalModules, routePermissions, usePermissions, usePortalModules } from './permissions'
+import { contentPath, portalModules, useRouteAccess, usePortalModules } from './permissions'
 
 const navigation = [
   { to: '/dashboard', label: 'overview', icon: House },
@@ -25,15 +25,21 @@ const navigation = [
   { to: '/admin/users', label: 'adminUsers', icon: ContactRound },
   { to: '/admin/roles', label: 'adminRolesPermissions', icon: ShieldCheck },
   { to: '/admin/audit', label: 'adminAudit', icon: ScrollText },
+  { to: contentPath, label: 'portalContent', icon: Files },
   { to: '/settings', label: 'settings', icon: Settings2 },
 ] as const
 
 const mobileQuery = '(max-width: 767px)'
 const compactQuery = '(max-width: 1023px)'
 
-export function Brand() {
+function FoodcomLogo({ decorative = false }: { decorative?: boolean }) {
+  return <img className="foodcom-logo" src="/brand/foodcom-lockup.webp" width={432} height={159} alt={decorative ? '' : 'FOODCOM'} />
+}
+
+export function Brand({ withLogo = false }: { withLogo?: boolean }) {
   const { t } = useTranslation()
-  return <span className="brand"><strong lang="en" dir="ltr">FOODCOM</strong><span>{t(backendMode ? 'portalName' : 'product')}</span></span>
+  return <span className="brand">{withLogo ? <FoodcomLogo /> : <strong lang="en" dir="ltr">FOODCOM</strong>}
+    <span>{t(backendMode ? 'portalName' : 'product')}</span></span>
 }
 
 export function LanguageSwitch() {
@@ -64,14 +70,14 @@ function AccountIdentity() {
 
 function SidebarContent({ collapsed = false, onNavigate, onSignOut }: { collapsed?: boolean; onNavigate?: () => void; onSignOut: () => void }) {
   const { t } = useTranslation()
-  const can = usePermissions()
+  const canVisit = useRouteAccess()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const available = usePortalModules()
   const current = portalModules.find(module => module.pages.some(path => pathname === path || pathname.startsWith(path + '/')))
   const visible = navigation.filter(({ to }) => backendMode
-    ? to === '/settings' || !!current?.pages.some(path => path === to) && can(...routePermissions[to]!)
-    : !to.startsWith('/admin/') && to !== '/jobs' && to !== '/ats/users')
+    ? to === '/settings' || !!current?.pages.some(path => path === to) && canVisit(to)
+    : !to.startsWith('/admin/') && to !== '/jobs' && to !== '/ats/users' && to !== contentPath)
 
   function switchTo(path: string) {
     navigate(path)
@@ -79,8 +85,10 @@ function SidebarContent({ collapsed = false, onNavigate, onSignOut }: { collapse
   }
   return (
     <>
-      <Link to={backendMode ? '/' : '/dashboard'} className="sidebar-brand" onClick={onNavigate} aria-label={`FOODCOM · ${t(backendMode ? 'portalHome' : 'overview')}`}>
-        {collapsed ? <strong className="brand-compact" lang="en" dir="ltr">{backendMode ? 'FC' : 'ATS'}</strong> : <Brand />}
+      <Link to={backendMode ? '/' : '/dashboard'} className="sidebar-brand" data-compact={collapsed}
+        onClick={onNavigate} aria-label={`FOODCOM · ${t(backendMode ? 'portalHome' : 'overview')}`}>
+        <FoodcomLogo decorative />
+        <img className="sidebar-brand-icon" src="/brand/favicon.png" width={28} height={28} alt="" />
       </Link>
       {backendMode && <div className="sidebar-module">
         <DropdownMenu label={t('portalSwitchModule')} trigger={<><LayoutGrid aria-hidden="true" />

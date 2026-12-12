@@ -46,17 +46,22 @@
 .control:enabled:hover { border-color: var(--ink-secondary); }
 .control[aria-invalid="true"] { border-color: var(--danger); }
 .control:disabled { background: var(--surface-secondary); color: var(--ink-secondary); }
-.input-with-trailing { position: relative; }
-.input-with-trailing .control { padding-inline-end: calc(var(--control) + var(--space-2)); }
+.input-with-trailing {
+  position: relative;
+  --trailing-inset: var(--space-1);
+  --trailing-width: var(--control);
+  --trailing-reserve: calc(var(--trailing-width) + var(--trailing-inset) + var(--space-2));
+}
+.input-with-trailing .control { padding-inline-end: var(--trailing-reserve); }
 .input-trailing {
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-end: var(--space-1);
+  inset-inline-end: var(--trailing-inset);
   translate: 0 -50%;
 }
 .input-with-trailing:dir(rtl) .control:dir(ltr),
 .input-with-trailing:dir(ltr) .control:dir(rtl) {
-  padding-inline: calc(var(--control) + var(--space-2)) var(--space-3);
+  padding-inline: var(--trailing-reserve) var(--space-3);
 }
 .select-field, .search-field { position: relative; }
 .select-field select { appearance: none; padding-inline-end: var(--space-8); }
@@ -189,7 +194,7 @@
   inset: 0;
   margin: auto;
   padding: 0;
-  inline-size: min(28rem, calc(100% - var(--space-8)));
+  inline-size: min(var(--modal-width, 28rem), calc(100% - var(--space-8)));
   max-block-size: calc(100dvh - var(--space-8));
   max-inline-size: none;
   border: 0;
@@ -200,7 +205,13 @@
   overflow: auto;
 }
 .modal::backdrop { background: var(--overlay); }
+.modal[data-size="wide"] { --modal-width: 36rem; }
 .modal-frame { display: flex; flex-direction: column; }
+.modal:not(.drawer) { border-radius: var(--space-3); overflow: hidden; }
+.modal:not(.drawer) .modal-frame { max-block-size: inherit; }
+.modal:not(.drawer) .modal-header { flex: none; }
+.modal:not(.drawer) .modal-content { overscroll-behavior: contain; }
+html:has(.modal:not(.drawer):modal) { overflow: hidden; }
 .modal-header {
   display: flex;
   align-items: center;
@@ -221,9 +232,12 @@
 }
 .drawer .modal-frame { min-block-size: 100%; }
 .drawer .modal-content { flex: 1; display: flex; flex-direction: column; }
-.drawer:has(.modal-footer) .modal-frame { block-size: 100%; }
-.drawer:has(.modal-footer) .modal-header, .modal-footer { flex: none; }
 .modal-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-block-start: var(--border-width) solid var(--border);
 }

@@ -5,7 +5,7 @@ import { formatDate, formatNumber, normalizeLanguage } from '../../shared/i18n'
 import type { MessageKey } from '../../shared/i18n'
 import { fieldLabels, statusLabels } from '../../shared/i18n/recruitment-labels'
 import { Button, Checkbox, Input, Select } from '../../shared/ui/controls'
-import { Drawer } from '../../shared/ui/overlays'
+import { Dialog } from '../../shared/ui/overlays'
 import {
   activeFilterGroups, decodeFacet, emptyFilters, facetKeys, facetOption, facetValues, missingFacet,
 } from './candidate-model'
@@ -56,12 +56,10 @@ export function CandidateFilterControl({ rows, filters, onApply }: {
         <SlidersHorizontal aria-hidden="true" />
         {count ? t('filtersActive', { number: formatNumber(count, language) }) : t('filters')}
       </Button>
-      <Drawer title={t('filters')} open={open} onClose={() => setOpen(false)} footer={(
-        <div className="candidate-filter-actions">
-          <Button variant="primary" type="submit" form={formId} disabled={invalidOrder || negativeExperience || invalidDates}>{t('primary')}</Button>
-          <Button onClick={() => setDraft(emptyFilters)}>{t('secondary')}</Button>
-        </div>
-      )}>
+      <Dialog title={t('filters')} open={open} onClose={() => setOpen(false)} footer={<>
+        <Button onClick={() => setDraft(emptyFilters)}>{t('secondary')}</Button>
+        <Button variant="primary" type="submit" form={formId} disabled={invalidOrder || negativeExperience || invalidDates}>{t('primary')}</Button>
+      </>}>
         <form id={formId} className="candidate-filter-form" onSubmit={(event) => {
           event.preventDefault()
           if (invalidOrder || negativeExperience || invalidDates) return
@@ -111,7 +109,7 @@ export function CandidateFilterControl({ rows, filters, onApply }: {
             }} />
           </fieldset>
         </form>
-      </Drawer>
+      </Dialog>
     </>
   )
 }

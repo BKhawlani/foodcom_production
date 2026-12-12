@@ -4,13 +4,19 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { DashboardApiError } from '../../data/http-dashboard'
 import { useDemoSession } from '../../app/demo-session'
-import { Button, SearchInput } from '../../shared/ui/controls'
+import { Button, Input, SearchInput } from '../../shared/ui/controls'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/feedback'
 import { Dialog } from '../../shared/ui/overlays'
 import { formatNumber, normalizeLanguage } from '../../shared/i18n'
 import './workspace.css'
 
 export type Confirmation = { label: string; description: string; danger?: boolean; run: () => Promise<unknown> }
+
+export function NewPasswordInput() {
+  const { t } = useTranslation()
+  return <Input name="password" type="password" autoComplete="new-password" label={t('password')}
+    hint={t('adminPasswordHint')} required minLength={8} maxLength={256} />
+}
 
 export function useWork(group: string) {
   const [pending, setPending] = useState(false)

@@ -1,13 +1,17 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Request
 from pydantic import EmailStr, Field
 from sqlalchemy import select, update
 
-from app.core import DB, ID_PATTERN, Problem, advisory, audit, envelope, require_record, rows
+from app.config import get_settings
+from app.core import DB, ID_PATTERN, Problem, audit, envelope, require_record, rows
 from app.database import new_id, now
-from app.database_schema import ai_jobs, application_history, applications, candidates, jobs
-from app.modules.identity.access import Actor, Body, allow
+from app.database_schema import ai_jobs, application_history, applications, candidates, jobs, resume_extractions, resumes
+from app.modules.identity.access import Actor, Body, MutationReceipt, allow
+from app.modules.identity.admin import AdminEnvelope
+from app.modules.resume_ai.control import ACTIVE, attempts_used, available_queue_slots
 
 router = APIRouter(prefix="/api/v1", tags=["Recruitment management"])
 ID = Annotated[str, Path(pattern=ID_PATTERN)]
@@ -45,24 +49,65 @@ class ApplicationChange(Body):
     notes: Annotated[str | None, Field(max_length=10000)] = None
 
 
-@router.get("/jobs")
+class JobData(Body):
+    id: str
+    title: str
+    department: str | None
+    location: str | None
+    employment_type: str | None
+    description: str | None
+    requirements: str | None
+    status: str
+    deleted_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CandidateData(Body):
+    id: str
+    name: str
+    email: str | None
+    phone: str | None
+    nationality: str | None
+    country: str | None
+    city: str | None
+
+
+class ApplicationData(Body):
+    id: str
+    candidate_id: str
+    status: str
+    notes: str | None
+
+
+def projected(table, schema):
+    return select(*(table.c[field] for field in schema.model_fields))
+
+
+def readable_result(db, actor, entity_id, table, schema, permission):
+    if permission in actor["permissions"]:
+        return dict(db.execute(projected(table, schema).where(table.c.id == entity_id)).mappings().one())
+    return {"id": entity_id}
+
+
+@router.get("/jobs", response_model=AdminEnvelope[list[JobData]])
 def list_jobs(actor: Actor, db: DB):
     allow(actor, "ats.jobs.read")
-    return envelope(rows(db, select(jobs).where(jobs.c.deleted_at.is_(None)).order_by(jobs.c.title, jobs.c.id)))
+    return envelope(rows(db, projected(jobs, JobData).where(jobs.c.deleted_at.is_(None)).order_by(jobs.c.title, jobs.c.id)))
 
 
-@router.get("/jobs/{job_id}")
+@router.get("/jobs/{job_id}", response_model=AdminEnvelope[JobData])
 def read_job(job_id: ID, actor: Actor, db: DB):
     allow(actor, "ats.jobs.read")
     item = require_record(db, jobs, job_id)
     if item["deleted_at"]:
         raise Problem(404, "NOT_FOUND")
-    return envelope(item)
+    return envelope({key: item[key] for key in JobData.model_fields})
 
 
 def commit_job(db, request, actor, job_id, action):
     audit(db, request, action, "job", job_id, actor["id"])
-    item = require_record(db, jobs, job_id)
+    item = readable_result(db, actor, job_id, jobs, JobData, "ats.jobs.read")
     db.commit()
     return envelope(item)
 
@@ -74,7 +119,7 @@ def clean_required(values, key):
             raise Problem(422, "INVALID_REQUEST")
 
 
-@router.post("/jobs", status_code=201)
+@router.post("/jobs", status_code=201, response_model=AdminEnvelope[JobData | MutationReceipt])
 def create_job(body: JobCreate, request: Request, actor: Actor, db: DB):
     allow(actor, "ats.jobs.create")
     job_id = new_id()
@@ -84,7 +129,7 @@ def create_job(body: JobCreate, request: Request, actor: Actor, db: DB):
     return commit_job(db, request, actor, job_id, "job.created")
 
 
-@router.patch("/jobs/{job_id}")
+@router.patch("/jobs/{job_id}", response_model=AdminEnvelope[JobData | MutationReceipt])
 def patch_job(job_id: ID, body: JobPatch, request: Request, actor: Actor, db: DB):
     allow(actor, "ats.jobs.update")
     item = require_record(db, jobs, job_id, lock=True)
@@ -107,36 +152,36 @@ def change_job_state(db, request, actor, job_id, state):
     return commit_job(db, request, actor, job_id, f"job.{state}")
 
 
-@router.post("/jobs/{job_id}/activate")
+@router.post("/jobs/{job_id}/activate", response_model=AdminEnvelope[JobData | MutationReceipt])
 def activate_job(job_id: ID, request: Request, actor: Actor, db: DB):
     return change_job_state(db, request, actor, job_id, "opened")
 
 
-@router.post("/jobs/{job_id}/close")
+@router.post("/jobs/{job_id}/close", response_model=AdminEnvelope[JobData | MutationReceipt])
 def close_job(job_id: ID, request: Request, actor: Actor, db: DB):
     return change_job_state(db, request, actor, job_id, "closed")
 
 
-@router.delete("/jobs/{job_id}")
+@router.delete("/jobs/{job_id}", response_model=AdminEnvelope[JobData | MutationReceipt])
 def delete_job(job_id: ID, request: Request, actor: Actor, db: DB):
     return change_job_state(db, request, actor, job_id, "deleted")
 
 
-@router.get("/candidates/{candidate_id}")
+@router.get("/candidates/{candidate_id}", response_model=AdminEnvelope[CandidateData])
 def operational_candidate(candidate_id: ID, actor: Actor, db: DB):
     allow(actor, "ats.candidates.read", "ats.candidates.update", scoped=True)
     item = require_record(db, candidates, candidate_id)
-    return envelope({key: item[key] for key in ("id", "name", "email", "phone", "nationality", "country", "city")})
+    return envelope({key: item[key] for key in CandidateData.model_fields})
 
 
-@router.get("/applications/{application_id}")
+@router.get("/applications/{application_id}", response_model=AdminEnvelope[ApplicationData])
 def read_application(application_id: ID, actor: Actor, db: DB):
     allow(actor, "ats.applications.read", scoped=True)
     item = require_record(db, applications, application_id)
-    return envelope({key: item[key] for key in ("id", "candidate_id", "status", "notes")})
+    return envelope({key: item[key] for key in ApplicationData.model_fields})
 
 
-@router.patch("/candidates/{candidate_id}")
+@router.patch("/candidates/{candidate_id}", response_model=AdminEnvelope[CandidateData | MutationReceipt])
 def correct_candidate(candidate_id: ID, body: CandidatePatch, request: Request, actor: Actor, db: DB):
     allow(actor, "ats.candidates.update")
     require_record(db, candidates, candidate_id, lock=True)
@@ -146,12 +191,12 @@ def correct_candidate(candidate_id: ID, body: CandidatePatch, request: Request, 
         data["email"] = data["email"].casefold()
     db.execute(update(candidates).where(candidates.c.id == candidate_id).values(**data, updated_at=now()))
     audit(db, request, "candidate.updated", "candidate", candidate_id, actor["id"], fields=sorted(data))
-    result = require_record(db, candidates, candidate_id)
+    result = readable_result(db, actor, candidate_id, candidates, CandidateData, "ats.candidates.read")
     db.commit()
-    return envelope({key: value for key, value in result.items() if key != "legacy_profile"})
+    return envelope(result)
 
 
-@router.patch("/applications/{application_id}")
+@router.patch("/applications/{application_id}", response_model=AdminEnvelope[ApplicationData | MutationReceipt])
 def update_application(application_id: ID, body: ApplicationChange, request: Request, actor: Actor, db: DB):
     allow(actor, "ats.applications.update")
     current = require_record(db, applications, application_id, lock=True)
@@ -176,7 +221,7 @@ def update_application(application_id: ID, body: ApplicationChange, request: Req
                    actor_id=actor["id"], action="notes_updated"))
         audit(db, request, "application.notes_updated", "application", application_id, actor["id"])
     db.execute(update(applications).where(applications.c.id == application_id).values(**values, updated_at=now()))
-    item = require_record(db, applications, application_id)
+    item = readable_result(db, actor, application_id, applications, ApplicationData, "ats.applications.read")
     db.commit()
     return envelope(item)
 
@@ -192,13 +237,22 @@ def get_history(application_id: ID, actor: Actor, db: DB):
 @router.post("/ai-tasks/{task_id}/retry", status_code=201)
 def ai_retry(task_id: ID, request: Request, actor: Actor, db: DB):
     allow(actor, "ats.ai.retry")
+    config = get_settings()
+    capacity = available_queue_slots(db, config)
     job = require_record(db, ai_jobs, task_id, lock=True)
     if job["status"] != "failed":
         raise Problem(409, "TASK_NOT_RETRYABLE")
-    advisory(db, f"retry:{job['resume_id']}")
-    if db.scalar(select(ai_jobs.c.id).where(ai_jobs.c.resume_id == job["resume_id"],
-                 ai_jobs.c.status.in_(["pending", "processing", "retrying"]))):
+    resume = require_record(db, resumes, job["resume_id"])
+    if resume["ai_waiting_at"] or db.scalar(select(ai_jobs.c.id).where(ai_jobs.c.resume_id == resume["id"],
+                                                        ai_jobs.c.status.in_(ACTIVE))):
         raise Problem(409, "TASK_ALREADY_QUEUED")
+    if db.scalar(select(resume_extractions.c.id).where(resume_extractions.c.resume_id == resume["id"]).limit(1)):
+        raise Problem(409, "TASK_NOT_RETRYABLE")
+    if (attempts_used(db, resume["id"]) >= config.ai_max_runs_per_resume
+            or resume["ai_requests"] >= config.ai_max_requests_per_resume):
+        raise Problem(409, "ATTEMPTS_EXHAUSTED")
+    if not capacity:
+        raise Problem(503, "AI_QUEUE_FULL", {"Retry-After": "30"})
     task = new_id()
     db.execute(ai_jobs.insert().values(id=task, resume_id=job["resume_id"], status="pending", next_retry_at=now()))
     audit(db, request, "ai.manual_retry", "ai_job", task, actor["id"], priorTask=task_id)

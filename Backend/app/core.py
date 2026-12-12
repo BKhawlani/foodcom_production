@@ -46,8 +46,10 @@ def require_record(db, table, entity_id, *, lock=False):
     return result
 
 
-def advisory(db, key: str):
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key})
+def advisory(db, key: str, *, shared=False):
+    statement = ("SELECT pg_advisory_xact_lock_shared(hashtextextended(:key, 0))" if shared
+                 else "SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+    db.execute(text(statement), {"key": key})
 
 
 def audit(db, request: Request, action: str, entity: str, entity_id=None, actor=None, **details):
