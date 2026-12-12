@@ -27,6 +27,12 @@
 .login-form { display: grid; gap: var(--space-4); }
 .login-form .choice { justify-self: start; }
 .login-form > .button { min-block-size: 44px; }
+/* Keep the trailing control on the right while the field label follows the page direction. */
+.login-form .input-with-trailing:has(> input[name="password"]) { direction: ltr; }
+.login-form .input-with-trailing > .control[name="password"][dir="ltr"] {
+  block-size: var(--control);
+  padding-inline: var(--space-3) var(--trailing-reserve);
+}
 .login-form .password-toggle { inline-size: var(--trailing-width); block-size: var(--control); }
 .login-form input[name="password"]::-ms-reveal { display: none; }
 .login-error {

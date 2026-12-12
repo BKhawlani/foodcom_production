@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate } from 'react-router-dom'
-import { Brand, LanguageSwitch } from '../../app/shell'
+import { LanguageSwitch } from '../../app/shell'
 import { useDemoSession } from '../../app/demo-session'
 import { Button, Checkbox, Input } from '../../shared/ui/controls'
 import { Divider } from '../../shared/ui/feedback'
@@ -70,7 +70,10 @@ export function Login() {
 
   return (
     <div className="login-page">
-      <header className="login-header"><Brand withLogo /><LanguageSwitch /></header>
+      <header className="login-header">
+        <img className="foodcom-logo" src="/brand/foodcom-lockup.webp" width={432} height={159} alt="FOODCOM" />
+        <LanguageSwitch />
+      </header>
       <main className="login-main">
         <section className="login-panel" aria-labelledby="login-title">
           <div className="page-intro">
