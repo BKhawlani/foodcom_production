@@ -69,12 +69,16 @@ for (const [host, path, assetFolder] of [[publicHost, "/en/careers/", "_astro"],
 
 for (const [host, path, status] of [
   [publicHost, "/api/careers/config", 503],
+  [publicHost, "/api/contact/config", 503],
+  [publicHost, "/api/admin/inquiries", 404],
   [publicHost, "/api/admin/users", 404],
   [adminHost, "/api/dashboard/session", 401],
   [adminHost, "/api/dashboard/resumes/fixture/content?disposition=inline", 401],
   [adminHost, "/api/dashboard/resumes/fixture/content?disposition=attachment", 401],
   [adminHost, "/api/admin/users", 401],
   [adminHost, "/api/careers/config", 404],
+  [adminHost, "/api/contact/config", 404],
+  [adminHost, "/api/admin/inquiries", 401],
 ]) {
   const response = await request(host, path);
   assert.equal(response.status, status);
@@ -82,7 +86,7 @@ for (const [host, path, status] of [
   security(response, host);
 }
 
-for (const path of ["/api/careers/verify", "/api/careers/apply"]) {
+for (const path of ["/api/careers/verify", "/api/careers/apply", "/api/contact/submit"]) {
   const closed = await request(publicHost, path, { method: "POST", body: "{}" });
   assert.equal(closed.status, 503);
   assert.deepEqual(JSON.parse(closed.body), { success: false, code: "closed" });

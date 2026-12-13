@@ -76,7 +76,7 @@ for (const locale of locales) {
       await expect(page.locator("#career-resume")).toHaveAttribute("accept", ".pdf,application/pdf");
       await expect(page.locator(".careers-empty")).toHaveCSS("border-top-width", "0px");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      const positions = () => form.locator("input:not([type=hidden], [type=file])").evaluateAll(inputs =>
+      const positions = () => form.locator("input:not([type=hidden], [type=file]):visible").evaluateAll(inputs =>
         inputs.map(input => { const box = input.getBoundingClientRect(); return [box.top + scrollY, box.height]; }));
       await page.evaluate(() => document.fonts.ready);
       const before = await positions();

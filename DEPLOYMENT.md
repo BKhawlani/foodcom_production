@@ -27,6 +27,16 @@ Alembic runs before the API and worker. On a new database, run `dc exec api pyth
 
 Before setting `CAREERS_MODE=live`, configure `PRIVACY_NOTICE_VERSION` and the Turnstile keys for the public hostname. Before setting `AI_MODE=live`, configure the provider credentials and model IDs. Apply environment changes with `dc up -d --no-build api worker`.
 
+Contact intake uses the same public host, Cloudflare cache bypass, Turnstile widget, and Nginx proxy as Careers. The public host exposes only `GET /api/contact/config` and `POST /api/contact/submit` for this feature. Admin uses the existing `/api/admin/` route on the Admin host. The additive Alembic revision `0005_inquiries` runs through the existing migration service.
+
+Keep `CONTACT_MODE=off` in production until the privacy owner approves the basis for processing the form without a consent checkbox. The decision must cover the purpose of the form, the relevant privacy disclosures, retention, and the use of Turnstile and the embedded map. If the owner determines that explicit consent is required, leave intake off until that workflow is approved and implemented. Set `CONTACT_NON_CONSENT_APPROVED=true` only after approval, configure production Turnstile credentials for the public hostname, and then set `CONTACT_MODE=live`. New public submissions leave both consent fields empty. Revision `0006_inquiry_privacy` preserves historical consent records. `CONTACT_PRIVACY_NOTICE_VERSION` is used only to validate explicit consent from older clients.
+
+For loopback-only local testing, use `CONTACT_MODE=synthetic` with Cloudflare's official passing credentials in `CONTACT_TURNSTILE_SITE_KEY` and `CONTACT_TURNSTILE_SECRET_KEY`. These overrides leave Careers credentials intact. `CONTACT_LIMIT` defaults to eight submission attempts per source IP per minute, in addition to Nginx limits. Verify that Cloudflare proxies the public host to the VPS and bypasses caching for `/api/*`. [Turnstile test credentials](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
+
+Grant `inquiries.read` to staff who may see the inbox, archive, and inquiry audit history. Grant `inquiries.manage` to staff who may change status, assign, archive, or add notes. The built-in Super Admin role is required for individual and bulk deletion, trash access, restoration, and permanent deletion. The existing `inquiries.delete` and `inquiries.purge` grants are reserved to that role. Permanent deletion removes the inquiry, notes, and read markers. The audit log retains the action, actor, and internal inquiry ID. Dashboard totals include the inbox and archive. The unread indicator counts the signed-in user's unread inbox items.
+
+The Contact page uses responsive WebP variants configured in `Foodcom_website/src/config/contact.ts`. The original photo stays beside its derivatives. The official telephone, directions URL, and Google Maps iframe URL are in `Foodcom_website/src/config/company.ts`.
+
 ## Stop and update
 
 ```bash

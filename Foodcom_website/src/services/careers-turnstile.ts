@@ -4,6 +4,7 @@ import type { Locale } from "../config/locales.ts";
 interface Turnstile {
   render(container: HTMLElement, options: {
     sitekey: string; action: string; execution: "execute"; appearance: "interaction-only"; language: Locale;
+    size?: "compact" | "normal";
     callback: (token: string) => void;
     "error-callback": () => void; "expired-callback": () => void; "timeout-callback": () => void;
   }): string;
@@ -40,7 +41,10 @@ function loadTurnstile() {
   return scriptLoad;
 }
 
-export async function getTurnstileToken(container: HTMLElement, siteKey: string, language: Locale) {
+export async function getTurnstileToken(
+  container: HTMLElement, siteKey: string, language: Locale,
+  { action = turnstileAction, size }: { action?: string; size?: "compact" | "normal" } = {},
+) {
   const api = await loadTurnstile();
   let widget: string | undefined;
   let timeout: number | undefined;
@@ -49,7 +53,8 @@ export async function getTurnstileToken(container: HTMLElement, siteKey: string,
       const fail = () => reject(new Error("Turnstile challenge failed"));
       timeout = window.setTimeout(fail, 120_000);
       widget = api.render(container, {
-        sitekey: siteKey, action: turnstileAction, execution: "execute", appearance: "interaction-only", language,
+        sitekey: siteKey, action, execution: "execute", appearance: "interaction-only", language,
+        ...(size && { size }),
         callback: resolve, "error-callback": fail, "expired-callback": fail, "timeout-callback": fail,
       });
       api.execute(widget);

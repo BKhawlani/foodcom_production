@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     privacy_notice_version: str = ""
     turnstile_site_key: str = ""
     turnstile_secret_key: SecretStr = SecretStr("")
+    contact_mode: str = "off"
+    contact_privacy_notice_version: str = ""
+    contact_non_consent_approved: bool = False
+    contact_turnstile_site_key: str = ""
+    contact_turnstile_secret_key: SecretStr = SecretStr("")
+    contact_limit: int = Field(8, ge=1, le=60)
     storage_root: Path = Path("/data/private")
     login_limit: int = 8
     careers_limit: int = Field(12, ge=1, le=120)
@@ -59,9 +65,10 @@ class Settings(BaseSettings):
     def validate_boundary(self):
         if self.app_env not in {"development", "test", "staging", "production"}:
             raise ValueError("Invalid deployment environment")
-        if self.careers_mode not in {"off", "live", "synthetic"} or self.ai_mode not in {"off", "live"}:
+        if (self.careers_mode not in {"off", "live", "synthetic"}
+                or self.contact_mode not in {"off", "live", "synthetic"} or self.ai_mode not in {"off", "live"}):
             raise ValueError("Invalid service mode")
-        if not self.local and self.careers_mode == "synthetic":
+        if not self.local and "synthetic" in {self.careers_mode, self.contact_mode}:
             raise ValueError("Synthetic intake requires an isolated local environment")
         for origin in (self.dashboard_public_origin, self.careers_allowed_origin):
             url = urlsplit(origin)

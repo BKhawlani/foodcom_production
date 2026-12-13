@@ -7,7 +7,7 @@ import { PagePlaceholder } from '../features/placeholders'
 import { RequireDemoSession } from './demo-session'
 import { usePageLabel } from './page-labels'
 import { Shell } from './shell'
-import { contentPath, Restricted } from './permissions'
+import { contentPath, inquiriesPath, Restricted } from './permissions'
 import { PortalHome } from '../features/portal/home'
 import { backendMode } from '../data/http-dashboard'
 
@@ -23,6 +23,7 @@ const Jobs = lazy(() => import('../features/administration/jobs'))
 const Reset = lazy(() => import('../features/administration/reset'))
 const Settings = lazy(() => import('../features/settings/settings'))
 const ContentManagement = lazy(() => import('../features/portal/content'))
+const Inquiries = lazy(() => import('../features/inquiries/inquiries'))
 
 function DocumentTitle() {
   const { t } = useTranslation()
@@ -64,6 +65,7 @@ export const router = createBrowserRouter([
             { path: 'admin/roles', id: 'roles', element: <Suspense fallback={<RouteLoading />}><Restricted path="/admin/roles" connected><Roles /></Restricted></Suspense> },
             { path: 'admin/audit', id: 'audit', element: <Suspense fallback={<RouteLoading />}><Restricted path="/admin/audit" connected><Audit /></Restricted></Suspense> },
             { path: contentPath, id: 'content', element: <Suspense fallback={<RouteLoading />}><Restricted path={contentPath} connected><ContentManagement /></Restricted></Suspense> },
+            { path: inquiriesPath, id: 'inquiries', element: <Suspense fallback={<RouteLoading />}><Restricted path={inquiriesPath} connected><Inquiries /></Restricted></Suspense> },
             ...(Showcase && !backendMode ? [{
               path: '__showcase', id: 'showcase',
               element: <Suspense fallback={<RouteLoading />}><Showcase /></Suspense>,

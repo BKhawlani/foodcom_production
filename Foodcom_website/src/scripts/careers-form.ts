@@ -3,6 +3,7 @@ import type { CareersCopy } from "../i18n/careers.ts";
 import type { RegionOption } from "../i18n/region-options.ts";
 import type { ApplicationOutcome, RecruitmentReadiness, RecruitmentService, SubmissionPhase } from "../services/recruitment.ts";
 import { enhanceRegionField } from "./region-field.ts";
+import { enhanceInternationalPhone } from "./international-phone.ts";
 import { hasPdfSignature, resumeFileIssue } from "../services/resume-validation.ts";
 
 type FormMessages = Pick<CareersCopy, "choose" | "replace" | "required" | "invalidEmail" | "invalidPhone"
@@ -12,13 +13,6 @@ type FormMessages = Pick<CareersCopy, "choose" | "replace" | "required" | "inval
   | "rateLimited" | "syntheticNotice" | "noRegions" | "invalidRegion" | "checkingAvailability">;
 
 type SubmissionError = Extract<ApplicationOutcome, { kind: "rejected" }>["message"];
-
-function normalizePhone(value: string) {
-  const digits = value.trim().replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15));
-  if (!/^\+?[\d\s.()\-]+$/.test(digits)) return undefined;
-  const international = digits.replace(/[\s.()\-]/g, "").replace(/^00/, "+");
-  return /^\+[1-9]\d{6,14}$/.test(international) ? international : undefined;
-}
 
 export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<RecruitmentReadiness>) {
   const locale = form.dataset.locale as Locale;
@@ -31,6 +25,7 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
   const fullName = input("fullName");
   const email = input("email");
   const phone = input("phone");
+  const phoneNumber = enhanceInternationalPhone(phone, 7);
   const phoneHelp = form.querySelector<HTMLElement>("#career-phone-help")!;
   const city = input("city");
   const preferred = input("preferredField");
@@ -149,7 +144,7 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
       if (email.validity.typeMismatch) return text.invalidEmail;
       if (service?.mode === "synthetic" && !email.value.trim().toLowerCase().endsWith("@example.test")) return text.invalidEmail;
     }
-    if (field === phone && !normalizePhone(phone.value)) return text.invalidPhone;
+    if (field === phone && !phoneNumber.normalized()) return text.invalidPhone;
     return "";
   }
   form.addEventListener("input", (event) => {
@@ -191,7 +186,7 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
     const invalidNationality = nationality.validate() ? undefined : nationality.input;
     const invalidCountry = country.validate() ? undefined : country.input;
     const invalid = [errors[0], invalidNationality, errors[1], errors[2], invalidCountry, ...errors.slice(3)].find(Boolean);
-    const internationalPhone = normalizePhone(phone.value);
+    const internationalPhone = phoneNumber.normalized();
     if (invalid) { focusField(invalid); return; }
     if (!file || !fileReady || !internationalPhone) return;
 

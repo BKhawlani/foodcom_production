@@ -1,7 +1,7 @@
 import express from "express";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { backendOrigin, localBackendOrigin, proxyCareers, proxyError } from "./server/backend-proxy.ts";
+import { backendOrigin, isPublicApi, localBackendOrigin, proxyPublicApi, proxyError } from "./server/backend-proxy.ts";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 import { loadEnv } from "vite";
@@ -24,7 +24,7 @@ const localApi = {
     }
     server.middlewares.use("/_careers/pdfjs", pdf);
     server.middlewares.use(async (request, response, next) => {
-      if (!request.url?.startsWith("/api/careers/")) return next();
+      if (!request.url || !isPublicApi(request.url)) return next();
       const host = request.headers.host;
       const safeHost = host === `localhost:${request.socket.localPort}` || host === `127.0.0.1:${request.socket.localPort}`;
       if (!safeHost || (request.method !== "GET" && (request.headers.origin !== `http://${host}` ||
@@ -45,7 +45,7 @@ const localApi = {
           method: request.method, headers, signal: abort.signal,
           ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
         });
-        const result = await proxyCareers(input, backend, true);
+        const result = await proxyPublicApi(input, backend, true);
         result.headers.forEach((value, key) => response.setHeader(key, value));
         response.statusCode = result.status;
         if (result.body) await pipeline(Readable.fromWeb(result.body), response);

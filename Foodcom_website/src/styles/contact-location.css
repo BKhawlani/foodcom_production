@@ -1,0 +1,150 @@
+.contact-location {
+  position: relative;
+  padding-block: clamp(2.5rem, 5vw, 4.5rem);
+  background: var(--color-background-tint);
+}
+.contact-location::after {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  inline-size: var(--editorial-width);
+  block-size: 1px;
+  margin-inline: auto;
+  background: var(--color-border-decorative);
+  content: "";
+}
+
+.contact-location__inner { display: grid; gap: clamp(1.15rem, 2vw, 1.65rem); }
+.contact-location__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .45rem 2rem;
+}
+.contact-location__heading .careers-prose { gap: .4rem; }
+.contact-directions { gap: .5rem; }
+
+.contact-map {
+  position: relative;
+  isolation: isolate;
+  block-size: clamp(350px, 38vw, 480px);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #eeefeb;
+  color: var(--color-text-primary);
+}
+.contact-map .contact-map__canvas,
+.contact-map__status { position: absolute; inset: 0; }
+.contact-map__status {
+  display: grid;
+  place-content: center;
+  gap: .55rem;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  text-align: center;
+  pointer-events: none;
+}
+.contact-map__status [data-map-fallback] { pointer-events: auto; }
+.contact-map__status p { font-size: 1rem; }
+.contact-map__status [role="status"] { font-weight: 650; }
+.contact-map[data-state="loading"] [data-map-fallback] { display: none; }
+.contact-map__instructions {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.contact-map__controls {
+  position: absolute;
+  inset-block-start: .75rem;
+  inset-inline-end: .75rem;
+  display: grid;
+  border: 1px solid var(--color-border-decorative);
+  border-radius: 8px;
+  background: var(--color-background-white);
+}
+.contact-map__controls button,
+.contact-map__popup-heading button {
+  display: grid;
+  place-items: center;
+  color: var(--color-brand-primary);
+  cursor: pointer;
+}
+.contact-map__controls button { inline-size: 44px; block-size: 44px; border-radius: 7px; }
+.contact-map__controls button + button { border-block-start: 1px solid var(--color-border-decorative); }
+.contact-map__controls button:disabled { color: var(--color-text-secondary); cursor: default; }
+.contact-map__controls button:focus-visible { outline-offset: -3px; }
+.contact-map__controls button:not(:disabled):hover,
+.contact-map__popup-heading button:hover { background: var(--color-background-tint); }
+
+.contact-map__attribution {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 0 .65rem;
+  max-inline-size: 100%;
+  padding: .2rem .5rem;
+  border-start-start-radius: .3rem;
+  color: var(--color-text-primary);
+  background: var(--color-background-white);
+  font-size: .72rem;
+  line-height: 1.45;
+}
+.contact-map__attribution a { text-decoration: underline; text-underline-offset: .15em; }
+.contact-map__attribution a:focus-visible { outline-offset: 1px; }
+
+.contact-map__marker {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.contact-map__emblem {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 1.5px solid var(--color-background-white);
+  border-radius: inherit;
+  background: var(--color-brand-primary);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-brand-primary) 13%, transparent),
+    0 3px 9px rgb(0 0 0 / 18%);
+  transition: scale 140ms ease;
+}
+.contact-map__emblem img { filter: brightness(0) invert(1); }
+@media (hover: hover) {
+  .contact-map__marker:hover .contact-map__emblem { scale: 1.06; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contact-map__emblem { transition: none; }
+}
+
+.contact-map .maplibregl-canvas:focus-visible { outline-offset: -3px; }
+.contact-map .maplibregl-popup { font: inherit; }
+.contact-map .maplibregl-popup-content {
+  border-radius: 8px;
+  padding: .9rem 1rem;
+  background: var(--color-background-white);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 14%);
+}
+.contact-map__popup { display: grid; gap: .4rem; }
+.contact-map__popup-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .4rem; }
+.contact-map__popup-heading h3 { font-size: 1.05rem; }
+.contact-map__popup-heading button {
+  inline-size: 34px;
+  block-size: 34px;
+  margin-block-start: -.2rem;
+  margin-inline-end: -.3rem;
+  border-radius: 6px;
+}
+.contact-map__popup p { font-size: .875rem; line-height: 1.55; }
+.contact-map__popup .careers-link { font-size: .875rem; min-block-size: 30px; }
+.contact-map .maplibregl-cooperative-gesture-screen { font-family: inherit; }

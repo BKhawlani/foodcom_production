@@ -1,6 +1,6 @@
 import {
   ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
-  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound,
+  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound, Inbox,
 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,8 @@ import { useDemoSession } from './demo-session'
 import { backendMode } from '../data/http-dashboard'
 import { usePageLabel } from './page-labels'
 import { useWorkspacePreferences } from './workspace-preferences'
-import { contentPath, portalModules, useRouteAccess, usePortalModules } from './permissions'
+import { contentPath, inquiriesPath, portalModules, useRouteAccess, usePortalModules } from './permissions'
+import { InquiryUnread } from '../features/inquiries/unread'
 
 const navigation = [
   { to: '/dashboard', label: 'overview', icon: House },
@@ -26,6 +27,7 @@ const navigation = [
   { to: '/admin/roles', label: 'adminRolesPermissions', icon: ShieldCheck },
   { to: '/admin/audit', label: 'adminAudit', icon: ScrollText },
   { to: contentPath, label: 'portalContent', icon: Files },
+  { to: inquiriesPath, label: 'inquiryModule', icon: Inbox },
   { to: '/settings', label: 'settings', icon: Settings2 },
 ] as const
 
@@ -76,8 +78,8 @@ function SidebarContent({ collapsed = false, onNavigate, onSignOut }: { collapse
   const available = usePortalModules()
   const current = portalModules.find(module => module.pages.some(path => pathname === path || pathname.startsWith(path + '/')))
   const visible = navigation.filter(({ to }) => backendMode
-    ? to === '/settings' || !!current?.pages.some(path => path === to) && canVisit(to)
-    : !to.startsWith('/admin/') && to !== '/jobs' && to !== '/ats/users' && to !== contentPath)
+    ? to === '/settings' || (to === inquiriesPath || !!current?.pages.some(path => path === to)) && canVisit(to)
+    : !to.startsWith('/admin/') && to !== '/jobs' && to !== '/ats/users' && to !== contentPath && to !== inquiriesPath)
 
   function switchTo(path: string) {
     navigate(path)
@@ -202,6 +204,7 @@ export function Shell() {
             <Breadcrumbs />
           </div>
           <div className="topbar-actions">
+            {backendMode && <InquiryUnread />}
             <LanguageSwitch />
             <DropdownMenu label={t('account', { name: backendMode ? session?.name ?? session?.email ?? t('backendAccount') : t('demoAccount') })} trigger={<><AccountIdentity /><ChevronDown className="account-chevron" aria-hidden="true" /></>}
               items={[

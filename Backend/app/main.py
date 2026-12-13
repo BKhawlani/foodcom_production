@@ -18,13 +18,14 @@ from app.config import get_settings
 from app.core import DB, Problem
 from app.database import session_factory
 from app.modules.identity import access, admin, ats_users
+from app.modules.inquiries import inbox, intake
 from app.modules.recruitment import manage
 
 log = logging.getLogger(__name__)
 
 
 def error_response(path, request_id, status, code, headers=None):
-    if path.startswith("/api/careers/"):
+    if path.startswith(("/api/careers/", "/api/contact/")):
         data = {"success": False, "code": code.lower()}
     else:
         data = {"schemaVersion": 1, "error": {"code": code.upper(), "requestId": request_id}}
@@ -37,6 +38,7 @@ class Boundary:
         config = get_settings()
         self.upload_slots = asyncio.Semaphore(config.careers_upload_slots)
         self.verify_slots = asyncio.Semaphore(config.careers_verify_slots)
+        self.contact_slots = asyncio.Semaphore(4)
         self.permit_slots = asyncio.Semaphore(2)
 
     async def __call__(self, scope, receive, send):
@@ -47,6 +49,7 @@ class Boundary:
         path, method = scope["path"], scope["method"]
         request = Request(scope, receive)
         is_careers = path.startswith("/api/careers/")
+        is_contact = path.startswith("/api/contact/")
         is_upload = path == "/api/careers/apply" and method == "POST"
         is_verify = path == "/api/careers/verify" and method == "POST"
         response_started = False
@@ -59,7 +62,7 @@ class Boundary:
                 headers += [(b"x-request-id", request_id.encode()), (b"x-content-type-options", b"nosniff"),
                             (b"referrer-policy", b"no-referrer"), (b"x-frame-options", b"DENY")]
                 if path.startswith("/api"):
-                    headers += [(b"cache-control", b"no-store" if is_careers else b"private, no-store")]
+                    headers += [(b"cache-control", b"no-store" if is_careers or is_contact else b"private, no-store")]
                 if not get_settings().local:
                     headers += [(b"strict-transport-security", b"max-age=31536000")]
                 message["headers"] = headers
@@ -92,6 +95,12 @@ class Boundary:
                     raise Problem(503, "verification_unavailable", careers.RETRY_BUSY)
                 async with self.verify_slots:
                     await self.json_request(request, scope, with_headers, careers.VERIFY_BODY, True, seconds=4)
+            elif is_contact and path == "/api/contact/submit" and method == "POST":
+                intake.contact_origin(request)
+                if self.contact_slots.locked():
+                    raise Problem(503, "unavailable", {"Retry-After": "10"})
+                async with self.contact_slots:
+                    await self.json_request(request, scope, with_headers, intake.MAX_BODY, True, seconds=5)
             elif method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/"):
                 await self.json_request(request, scope, with_headers, 2048 if path == "/api/dashboard/session" else 65536, False)
             else:
@@ -104,10 +113,10 @@ class Boundary:
             if response_started:
                 raise
             log.error("Request failed request_id=%s category=%s", request_id, type(error).__name__)
-            if is_careers and isinstance(error, SQLAlchemyError):
+            if (is_careers or is_contact) and isinstance(error, SQLAlchemyError):
                 await error_response(path, request_id, 503, "unavailable", careers.RETRY_BUSY)(scope, receive, with_headers)
                 return
-            await error_response(path, request_id, 500, "unavailable" if is_careers else "INTERNAL_ERROR")(
+            await error_response(path, request_id, 500, "unavailable" if is_careers or is_contact else "INTERNAL_ERROR")(
                 scope, receive, with_headers)
 
     @staticmethod
@@ -174,6 +183,11 @@ def create_app():
         path = request.url.path
         if path == "/api/careers/apply":
             status, code = 422, "invalid_application"
+        elif path == "/api/contact/submit":
+            allowed = set(intake.ContactSubmission.model_fields) - {"turnstile_token", "idempotency_key", "notice_version", "language"}
+            failures = sorted({error["loc"][1] for error in error.errors()
+                               if len(error["loc"]) == 2 and error["loc"][0] == "body" and error["loc"][1] in allowed})
+            return JSONResponse({"success": False, "code": "invalid_submission", "fields": failures}, 422)
         elif path.startswith("/api/dashboard/"):
             status, code = 400, "INVALID_REQUEST"
         else:
@@ -202,7 +216,8 @@ def create_app():
             return JSONResponse({"status": "unavailable", "database": "disconnected"}, status_code=503)
         return {"status": "ok", "database": "connected"}
 
-    for router in (careers.router, dashboard.router, access.router, admin.router, ats_users.router, manage.router):
+    for router in (careers.router, dashboard.router, access.router, admin.router, ats_users.router, manage.router,
+                   intake.router, inbox.router):
         api.include_router(router)
     return api
 

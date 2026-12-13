@@ -11,6 +11,7 @@ import { Issue, ListHeader, ListSearch, ListState, Pages, useWork } from './work
 import type { MessageKey } from '../../shared/i18n'
 
 export function permissionGroup(id: string): MessageKey {
+  if (id.startsWith('inquiries.')) return 'inquiryModule'
   const groups: Record<string, MessageKey> = {
     'ats.candidates': 'candidates', 'ats.applications': 'adminApplications', 'ats.jobs': 'adminJobs',
     'ats.resumes': 'resume', 'ats.ai': 'monitor', 'ats.reports': 'adminReports', 'admin.users': 'adminUsers',

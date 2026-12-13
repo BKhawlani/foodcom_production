@@ -1,7 +1,9 @@
 import { adminAr, adminEn } from './admin-messages'
+import { inquiryAr, inquiryEn } from './inquiry-messages'
 
 export const en = {
   ...adminEn,
+  ...inquiryEn,
   product: 'Applicant tracking system',
   navigation: 'Main navigation',
   workspace: 'Workspace',
@@ -315,6 +317,7 @@ export const en = {
 
 export const ar = {
   ...adminAr,
+  ...inquiryAr,
   product: 'نظام تتبّع المتقدمين',
   navigation: 'التنقّل الرئيسي',
   workspace: 'مساحة العمل',

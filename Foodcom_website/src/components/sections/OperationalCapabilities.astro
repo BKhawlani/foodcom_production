@@ -14,12 +14,8 @@ interface Metric {
   id: string;
   value: number | string;
   label: MessageKey;
-  detail?: MessageKey;
   unit?: MessageKey;
-  unitPower?: number;
   spokenUnit?: MessageKey;
-  prefix?: string;
-  suffix?: string;
 }
 
 const { locale } = Astro.props;
@@ -27,14 +23,12 @@ const eyebrow = translate(locale, "capabilitiesLabel");
 const heading = translate(locale, "capabilitiesHeading");
 const intro = translate(locale, "capabilitiesIntro");
 const formatter = new Intl.NumberFormat(locale, { numberingSystem: "latn" });
-const items = (metrics as Metric[]).map(({ id, value, label, detail, unit, unitPower, spokenUnit, prefix = "", suffix = "" }) => {
+const items = (metrics as Metric[]).map(({ id, value, label, unit, spokenUnit }) => {
   const count = typeof value === "number" ? value : undefined;
   const number = typeof value === "number" ? formatter.format(value) : value;
   return {
-    id, count, number, prefix, suffix, unitPower,
-    display: `${prefix}${number}${suffix}`,
+    id, count, number,
     label: translate(locale, label),
-    detail: detail && translate(locale, detail),
     unit: unit && translate(locale, unit),
     spokenUnit: spokenUnit ? translate(locale, spokenUnit) : unit && translate(locale, unit),
   };
@@ -48,24 +42,23 @@ const items = (metrics as Metric[]).map(({ id, value, label, detail, unit, unitP
       <p class="capabilities__summary" lang={intro.lang} dir={intro.dir}>{intro.text}</p>
     </div>
     <dl class="capabilities__metrics" data-metrics-locale={locale}>
-      {items.map(({ id, count, number, prefix, suffix, display, label, detail, unit, unitPower, spokenUnit }) => (
+      {items.map(({ id, count, number, label, unit, spokenUnit }) => (
         <div class="capabilities__metric" data-metric={id}>
           <dt>
             <span lang={label.lang} dir={label.dir}>{label.text}</span>
-            {detail && <span class="capabilities__detail" lang={detail.lang} dir={detail.dir}>{detail.text}</span>}
           </dt>
           <dd>
             <span class="sr-only" data-final-value>
-              <bdi dir="ltr">{display}</bdi>{spokenUnit && <> <span lang={spokenUnit.lang} dir={spokenUnit.dir}>{spokenUnit.text}</span></>}
+              <bdi dir="ltr">{number}</bdi>{spokenUnit && <> <span lang={spokenUnit.lang} dir={spokenUnit.dir}>{spokenUnit.text}</span></>}
             </span>
             <span class="capabilities__number" aria-hidden="true">
-              {count === undefined ? <bdi dir="ltr">{display}</bdi> : (
+              {count === undefined ? <bdi dir="ltr">{number}</bdi> : (
                 <bdi class="capabilities__digits" dir="ltr">
-                  <span class="capabilities__measure">{prefix}{number}{suffix && <span class="capabilities__suffix">{suffix}</span>}</span>
-                  <span class="capabilities__counter">{prefix}<span data-count={count}>{number}</span>{suffix && <span class="capabilities__suffix">{suffix}</span>}</span>
+                  <span class="capabilities__measure">{number}</span>
+                  <span class="capabilities__counter" data-count={count}>{number}</span>
                 </bdi>
               )}
-              {unit && <bdi class="capabilities__unit" lang={unit.lang} dir="ltr">{unit.text}{unitPower && <sup>{unitPower}</sup>}</bdi>}
+              {unit && <bdi class="capabilities__unit" lang={unit.lang} dir="ltr">{unit.text}</bdi>}
             </span>
           </dd>
         </div>
@@ -132,13 +125,6 @@ const items = (metrics as Metric[]).map(({ id, value, label, detail, unit, unitP
     overflow-wrap: anywhere;
   }
 
-  .capabilities__detail {
-    display: block;
-    color: var(--color-text-secondary);
-    font-size: 0.875em;
-    font-weight: 450;
-  }
-
   dd { grid-row: 1; }
 
   .capabilities__number {
@@ -171,7 +157,6 @@ const items = (metrics as Metric[]).map(({ id, value, label, detail, unit, unitP
   }
 
   .capabilities__unit { font-size: 0.46em; }
-  .capabilities__suffix { font-size: 0.78em; }
 
   @media (width < 20rem) {
     .capabilities__metrics { grid-template-columns: 1fr; }

@@ -20,6 +20,7 @@ router = APIRouter(tags=["Sessions"])
 hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 dummy_hash = hasher.hash(token_hex(32))
 SUPER = "super-admin"
+INQUIRY_TRASH_GRANTS = frozenset({"inquiries.delete", "inquiries.purge"})
 IDENTITY_LOCK = "identity-admin"
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 256
@@ -31,6 +32,7 @@ CATALOG = {
     "ats.resumes.view", "ats.resumes.download", "ats.ai.read", "ats.ai.retry", "ats.reports.read", "ats.users.manage",
     "admin.users.read", "admin.users.create", "admin.users.update", "admin.users.disable",
     "admin.roles.read", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read", "admin.settings.manage",
+    "inquiries.read", "inquiries.manage", "inquiries.delete", "inquiries.purge",
 }
 VIEWER = {"ats.candidates.read", "ats.applications.read", "ats.jobs.read",
           "ats.resumes.view", "ats.ai.read", "ats.reports.read"}
@@ -79,6 +81,8 @@ def rights(db, user_id, *, effective=True):
     values = set(db.scalars(select(role_permissions.c.permission_id)
                            .where(role_permissions.c.role_id.in_(role_ids))))
     if effective and values:
+        if SUPER not in role_ids:
+            values.difference_update(INQUIRY_TRASH_GRANTS)
         revoked = set(db.scalars(select(module_access_revocations.c.module)
                                  .where(module_access_revocations.c.user_id == user_id)))
         values = {grant for grant in values if grant.partition('.')[0] not in revoked}

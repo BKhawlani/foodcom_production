@@ -1,0 +1,53 @@
+---
+import { ChevronDown, Globe, Search } from "@lucide/astro";
+import defaultFlag from "../../../node_modules/country-flag-icons/3x2/SA.svg?url&no-inline";
+import type { Locale } from "../../config/locales.ts";
+import ar from "../../content/ar/phone.json" with { type: "json" };
+import en from "../../content/en/phone.json" with { type: "json" };
+import tr from "../../content/tr/phone.json" with { type: "json" };
+import idText from "../../content/id/phone.json" with { type: "json" };
+import { callingCode, defaultPhoneRegion, exampleNationalPhone } from "../../services/international-phone.ts";
+import "../../styles/international-phone.css";
+
+interface Props { id: string; describedBy: string; locale: Locale }
+const { id, describedBy, locale } = Astro.props;
+const text = { ar, en, tr, id: idText }[locale];
+const defaultCode = callingCode(defaultPhoneRegion);
+const country = new Intl.DisplayNames(locale, { type: "region" }).of(defaultPhoneRegion);
+---
+
+<div class="phone-input" data-phone-input data-locale={locale} data-label={text.country}
+  data-service={text.internationalService} data-placeholder={text.nationalNumber}>
+  <button class="phone-input__trigger" type="button" aria-haspopup="dialog" aria-expanded="false"
+    aria-controls={`${id}-countries`} aria-label={`${text.country}: ${country} ${defaultCode}`}
+    data-phone-trigger disabled>
+    <span class="phone-input__choice" dir="ltr">
+      <img src={defaultFlag} width="22" height="15" alt="" data-phone-flag />
+      <span aria-hidden="true" data-phone-globe hidden><Globe size={18} /></span>
+      <bdi data-phone-code>{defaultCode}</bdi>
+    </span>
+    <ChevronDown size={15} aria-hidden="true" />
+  </button>
+  <div class="phone-input__popup" id={`${id}-countries`} popover="auto" role="dialog"
+    aria-label={text.country} tabindex="-1">
+    <div class="phone-input__search">
+      <input type="text" role="combobox" aria-label={text.search} placeholder={text.search} dir="auto"
+        aria-controls={`${id}-calling-codes`} aria-expanded="true" aria-autocomplete="list"
+        autocomplete="off" spellcheck="false" />
+      <Search size={17} aria-hidden="true" />
+    </div>
+    <ul role="listbox" id={`${id}-calling-codes`} aria-label={text.country}></ul>
+    <p class="phone-input__empty" role="status" hidden>{text.empty}</p>
+  </div>
+  <input class="phone-input__number" id={id} name="phone" type="tel" inputmode="tel" autocomplete="tel-national"
+    maxlength="40" dir="ltr" required aria-describedby={describedBy}
+    placeholder={exampleNationalPhone(defaultPhoneRegion, locale)} />
+  <template data-phone-option>
+    <li role="option">
+      <img width="22" height="15" alt="" loading="lazy" />
+      <span aria-hidden="true" data-phone-globe><Globe size={18} /></span>
+      <span data-phone-name></span>
+      <bdi></bdi>
+    </li>
+  </template>
+</div>

@@ -6,16 +6,20 @@ interface Props { text: CareersCopy }
 const { text } = Astro.props;
 ---
 <section class="careers-band careers-openings" aria-labelledby="openings-title" data-job-openings>
-  <div class="careers-wrap careers-prose">
-    <h2 id="openings-title">{text.openings}</h2>
-    <p>{text.openingsIntro}</p>
-    <ul class="careers-job-list" role="list" hidden></ul>
-    <div class="careers-empty careers-editorial" data-jobs-empty hidden>
-      <h3>{text.empty}</h3>
-      <p>{text.emptyCopy}</p>
+  <div class="careers-wrap">
+    <header class="careers-prose careers-openings__intro">
+      <h2 id="openings-title">{text.openings}</h2>
+      <p>{text.openingsIntro}</p>
+    </header>
+    <div class="careers-openings__content">
+      <ul class="careers-job-list" role="list" hidden></ul>
+      <div class="careers-empty" data-jobs-empty hidden>
+        <h3>{text.empty}</h3>
+        <p>{text.emptyCopy}</p>
+      </div>
+      <p role="status" data-jobs-status data-error={text.jobsUnavailable}>{text.jobsLoading}</p>
+      <a class="careers-submit careers-openings__apply" href="#career-application" data-general-application>{text.general}</a>
     </div>
-    <p role="status" data-jobs-status data-error={text.unavailable}>{text.checkingAvailability}</p>
-    <a class="careers-link" href="#career-application" data-general-application>{text.general}</a>
     <template>
       <JobOpeningItem job={{ id: "", title: "", department: "", location: "", employmentType: "", description: "" }} {text} />
     </template>

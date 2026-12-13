@@ -162,21 +162,21 @@ def request_fingerprint(body: Intake):
     return values, pdf, payload["pdf_hash"], fingerprint
 
 
-def valid_challenge(payload, token, config, hostname):
+def valid_challenge(payload, token, config, hostname, *, action="careers_apply", mode=None):
     if not isinstance(payload, dict) or payload.get("success") is not True:
         return False
-    if payload.get("hostname") == hostname and payload.get("action") == "careers_apply":
+    if payload.get("hostname") == hostname and payload.get("action") == action:
         return True
     # Siteverify's published dummy response specifies example.com and omits action.
     # Only the official passing widgets on isolated local synthetic intake may use it.
-    return (config.local and config.careers_mode == "synthetic"
+    return (config.local and (mode or config.careers_mode) == "synthetic"
             and hostname in {"localhost", "127.0.0.1", "::1"}
             and re.fullmatch(r"1x0{20}(AA|BB)", config.turnstile_site_key) is not None
             and token == "XXXX.DUMMY.TOKEN.XXXX" and payload.get("hostname") == "example.com"
             and "action" not in payload)
 
 
-def siteverify(token, ip, config, hostname):
+def siteverify(token, ip, config, hostname, *, action="careers_apply", mode=None):
     deadline = monotonic() + 8
     try:
         with httpx.Client(timeout=httpx.Timeout(4, connect=3), follow_redirects=False, trust_env=False) as client:
@@ -192,7 +192,7 @@ def siteverify(token, ip, config, hostname):
                 payload = json.loads(data)
     except (httpx.HTTPError, ValueError) as error:
         raise Problem(503, "verification_unavailable") from error
-    if not valid_challenge(payload, token, config, hostname):
+    if not valid_challenge(payload, token, config, hostname, action=action, mode=mode):
         raise Problem(403, "verification")
 
 

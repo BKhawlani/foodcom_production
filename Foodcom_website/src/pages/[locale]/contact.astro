@@ -1,0 +1,17 @@
+---
+import { locales, type Locale } from "../../config/locales.ts";
+import { contactCopy } from "../../i18n/contact.ts";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import ContactPage from "../../components/contact/ContactPage.astro";
+
+export function getStaticPaths() {
+  return locales.map((locale) => ({ params: { locale }, props: { locale } }));
+}
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+---
+
+<BaseLayout {locale} pagePath="/contact/" metadata={contactCopy[locale]} overlayHeader>
+  <ContactPage {locale} />
+</BaseLayout>

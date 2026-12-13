@@ -1,0 +1,110 @@
+---
+import { ArrowUpRight, Minus, Plus, X } from "@lucide/astro";
+import { company } from "../../config/company.ts";
+import type { Locale } from "../../config/locales.ts";
+import type { ContactCopy } from "../../i18n/contact.ts";
+import { translate } from "../../i18n/translations.ts";
+import "../../styles/contact-location.css";
+
+interface Props { locale: Locale; text: ContactCopy }
+const { locale, text } = Astro.props;
+const locations = company.contact.locations.map((location) => {
+  const address = translate(locale, location.address.label);
+  return {
+    ...location,
+    nameText: translate(locale, location.name),
+    addressText: { ...address, text: address.text.replace("{postalCode}", location.address.postalCode) },
+  };
+});
+const main = locations[0]!;
+const ui = text.mapUi;
+---
+
+<section class="careers-band contact-location" aria-labelledby="contact-location">
+  <div class="careers-wrap contact-location__inner">
+    <div class="contact-location__heading">
+      <div class="careers-prose">
+        <h2 id="contact-location">{text.location}</h2>
+        <p lang={main.addressText.lang} dir={main.addressText.dir}>{main.addressText.text}</p>
+      </div>
+      <a class="careers-link contact-directions" href={main.directionsUrl}>
+        {text.directions}<ArrowUpRight size={18} aria-hidden="true" />
+      </a>
+    </div>
+
+    <div class="contact-map" data-company-map data-locale={locale} data-state="fallback"
+      data-title={text.mapTitle} data-loading={ui.loading} data-unavailable={ui.unavailable} data-touch={ui.touch}>
+      <div class="contact-map__canvas" data-map-canvas hidden></div>
+      <p class="contact-map__instructions" id="contact-map-keyboard">{ui.keyboard}</p>
+
+      <div class="contact-map__controls" data-map-controls hidden>
+        <button type="button" aria-label={ui.zoomIn} data-zoom-in><Plus size={19} aria-hidden="true" /></button>
+        <button type="button" aria-label={ui.zoomOut} data-zoom-out><Minus size={19} aria-hidden="true" /></button>
+      </div>
+
+      <div class="contact-map__status" data-map-status>
+        <p data-map-message role="status">{ui.unavailable}</p>
+        <div data-map-fallback>
+          <p lang={main.addressText.lang} dir={main.addressText.dir}>{main.addressText.text}</p>
+          <a class="careers-link contact-directions" href={main.directionsUrl}>
+            {text.directions}<ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+
+      <div class="contact-map__attribution" role="group" aria-label={ui.attribution} data-map-attribution hidden>
+        <a href="https://openfreemap.org/" lang="en" dir="ltr">OpenFreeMap</a>
+        <a href="https://www.openmaptiles.org/" lang="en" dir="ltr">© OpenMapTiles</a>
+        <a href="https://www.openstreetmap.org/copyright" lang="en" dir="ltr">© OpenStreetMap</a>
+      </div>
+
+      {locations.map(({ id, nameText, addressText, latitude, longitude, phone, directionsUrl }) => (
+        <template data-map-location data-latitude={latitude} data-longitude={longitude}>
+          <button type="button" class="contact-map__marker" data-map-marker
+            aria-haspopup="dialog" aria-expanded="false" aria-label={ui.marker.replace("{name}", nameText.text)}>
+            <span class="contact-map__emblem">
+              <img src="/images/brand/foodcom-symbol.png" width="24" height="24" alt="" />
+            </span>
+          </button>
+          <div class="contact-map__popup" data-map-popup role="dialog" aria-labelledby={`contact-map-title-${id}`}>
+            <div class="contact-map__popup-heading">
+              <h3 id={`contact-map-title-${id}`} lang={nameText.lang} dir={nameText.dir}>{nameText.text}</h3>
+              <button type="button" data-map-close aria-label={ui.close}><X size={18} aria-hidden="true" /></button>
+            </div>
+            <p lang={addressText.lang} dir={addressText.dir}>{addressText.text}</p>
+            {phone && <a class="careers-link" href={`tel:${phone}`}><bdi dir="ltr">{phone}</bdi></a>}
+            <a class="careers-link contact-directions" href={directionsUrl} target="_blank" rel="noopener">
+              {text.directions}<ArrowUpRight size={16} aria-hidden="true" />
+            </a>
+          </div>
+        </template>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-company-map]")) {
+    const start = async () => {
+      const message = root.querySelector<HTMLElement>("[data-map-message]");
+      if (!message) return;
+      root.dataset.state = "loading";
+      message.textContent = root.dataset.loading ?? "";
+      try {
+        const { startContactMap } = await import("../../scripts/contact-map.ts");
+        await startContactMap(root);
+      } catch {
+        root.dataset.state = "fallback";
+        message.textContent = root.dataset.unavailable ?? "";
+      }
+    };
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        void start();
+      }, { rootMargin: "240px 0px" });
+      observer.observe(root);
+    } else void start();
+  }
+</script>

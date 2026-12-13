@@ -1,0 +1,7 @@
+{
+  "country": "Country calling code",
+  "search": "Search by country or calling code",
+  "empty": "No matching countries or calling codes.",
+  "internationalService": "International services",
+  "nationalNumber": "National number"
+}

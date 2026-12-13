@@ -15,13 +15,15 @@ interface Props {
   pagePath?: `/${string}`;
   titleKey?: Message;
   descriptionKey?: Message;
+  metadata?: { title: string; description: string };
   showHeader?: boolean;
   overlayHeader?: boolean;
 }
 
 const { locale, pagePath = "/", titleKey = company.nameKey, descriptionKey = "aboutIntroduction", showHeader = true, overlayHeader = false } = Astro.props;
-const title = translate(locale, titleKey);
-const description = translate(locale, descriptionKey);
+const { metadata } = Astro.props;
+const title = metadata ? { text: metadata.title, lang: locale, dir: localeInfo[locale].direction } : translate(locale, titleKey);
+const description = metadata ? { text: metadata.description } : translate(locale, descriptionKey);
 const name = translate(locale, company.nameKey);
 const { direction } = localeInfo[locale];
 const site = company.siteUrl;

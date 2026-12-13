@@ -10,7 +10,7 @@ test.describe("transparent Hero header touch targets", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   for (const locale of locales) {
-    for (const path of [`/${locale}/`, `/${locale}/careers/`]) {
+    for (const path of [`/${locale}/`, `/${locale}/careers/`, `/${locale}/contact/`]) {
       test(`${path} keeps first taps on links through ancestor focus`, async ({ page }) => {
         await page.addInitScript(() => {
           window.addEventListener("touchend", (event) => {
@@ -137,8 +137,9 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }
           await swipeWithToolbar(page, bounds.end + 115, 12);
           await expect(float).toHaveAttribute("data-header-state", "floating");
           await tapMenu(page, floating, "/contact/", locale);
-          await expect(page.locator(".site-mobile [aria-current=page]")).toHaveAttribute("href", `/${locale}/contact/`);
-          await tapMenu(page, ".site-header", "about", locale);
+          await expect(page.locator(original)).toHaveAttribute("data-header-state", "TOP_TRANSPARENT");
+          await expect(page.locator(`${original} .site-mobile [aria-current=page]`)).toHaveAttribute("href", `/${locale}/contact/`);
+          await tapMenu(page, original, "about", locale);
         }
 
         await page.goto(`/${locale}/careers/`);

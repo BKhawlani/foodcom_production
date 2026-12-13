@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { backendOrigin, localBackendOrigin, proxyCareers } from "./backend-proxy.ts";
+import { backendOrigin, isPublicApi, localBackendOrigin, proxyPublicApi } from "./backend-proxy.ts";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 
@@ -19,7 +19,7 @@ export function createApp(env = process.env) {
     response.set("Cache-Control", "no-store").status(ready ? 200 : 503).json({ ok: ready });
   });
   app.use(async (request, response, next) => {
-    if (!request.path.startsWith("/api/careers/")) return next();
+    if (!isPublicApi(request.path)) return next();
     const host = request.get("host");
     if (!host || /[\s/\\?#@]/.test(host) || (local && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host))) {
       return response.status(400).json({ success: false, code: "invalid_request" });
@@ -35,7 +35,7 @@ export function createApp(env = process.env) {
       method: request.method, headers, signal: signal.signal,
       ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
     });
-    const result = await proxyCareers(input, backend, local);
+    const result = await proxyPublicApi(input, backend, local);
     result.headers.forEach((value, name) => response.set(name, value));
     response.status(result.status);
     if (result.body) await pipeline(Readable.fromWeb(result.body), response);

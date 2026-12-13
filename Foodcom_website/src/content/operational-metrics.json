@@ -1,8 +1,8 @@
 [
-  { "id": "central-kitchens", "value": 3, "label": "metricKitchens" },
-  { "id": "daily-meals", "value": 90000, "suffix": "+", "label": "metricDailyMeals" },
-  { "id": "hajj-pilgrims", "value": 30000, "suffix": "+", "label": "metricPilgrims", "detail": "metricHajjSeason" },
-  { "id": "continuous-operation", "value": "24/7", "label": "metricContinuity" },
-  { "id": "employees", "value": 500, "suffix": "+", "label": "metricEmployees" },
-  { "id": "kitchen-area", "value": 2500, "label": "metricKitchenArea", "unit": "metricAreaUnit", "unitPower": 2, "spokenUnit": "metricAreaUnitSpoken" }
+  { "id": "daily-meals", "value": 80000, "label": "metricDailyMeals" },
+  { "id": "annual-meals", "value": 1500000, "label": "metricAnnualMeals" },
+  { "id": "hajj-pilgrims", "value": 25000, "label": "metricPilgrims" },
+  { "id": "kitchen-area", "value": 1010, "label": "metricKitchenArea", "unit": "metricAreaUnit", "spokenUnit": "metricAreaUnitSpoken" },
+  { "id": "storage-area", "value": 750, "label": "metricStorageArea", "unit": "metricAreaUnit", "spokenUnit": "metricAreaUnitSpoken" },
+  { "id": "continuous-operation", "value": "24/7", "label": "metricContinuity" }
 ]

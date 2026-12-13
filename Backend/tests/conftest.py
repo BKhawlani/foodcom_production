@@ -45,6 +45,9 @@ def db_settings(monkeypatch, tmp_path):
         "CAREERS_MODE": "synthetic", "PRIVACY_NOTICE_VERSION": "test-notice",
         "TURNSTILE_SITE_KEY": "local-fixture-site", "TURNSTILE_SECRET_KEY": "local-fixture-secret",
         "CAREERS_LIMIT": "30", "CAREERS_VERIFY_LIMIT": "30", "LOGIN_LIMIT": "4",
+        "CONTACT_MODE": "synthetic", "CONTACT_PRIVACY_NOTICE_VERSION": "contact-v1", "CONTACT_LIMIT": "30",
+        "CONTACT_NON_CONSENT_APPROVED": "false", "CONTACT_TURNSTILE_SITE_KEY": "",
+        "CONTACT_TURNSTILE_SECRET_KEY": "",
     }
     for key, value in values.items():
         monkeypatch.setenv(key, value)

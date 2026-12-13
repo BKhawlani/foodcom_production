@@ -5,6 +5,7 @@ import { ErrorState } from '../shared/ui/feedback'
 import { useDemoSession } from './demo-session'
 
 export const contentPath = '/content'
+export const inquiriesPath = '/inquiries'
 
 export const routePermissions: Record<string, readonly string[]> = {
   '/dashboard': ['ats.reports.read'],
@@ -15,11 +16,17 @@ export const routePermissions: Record<string, readonly string[]> = {
   '/admin/users': ['admin.users.read'],
   '/admin/roles': ['admin.roles.manage'],
   '/admin/audit': ['admin.audit.read'],
+  [inquiriesPath]: ['inquiries.read'],
 }
 
 export function usePermissions() {
   const { session } = useDemoSession()
   return (...keys: string[]) => keys.every(key => session?.permissions?.includes(key))
+}
+
+export function useInquiryTrashAccess() {
+  const { session } = useDemoSession()
+  return session?.roleIds?.includes('super-admin') === true && session.permissions?.includes('inquiries.delete') === true
 }
 
 export function useRouteAccess() {
@@ -47,6 +54,7 @@ export const portalModules = [
   { id: 'admin', label: 'portalAdministration', description: 'portalSystem',
     pages: ['/admin/users', '/admin/roles', '/admin/audit'] },
   { id: 'content', label: 'portalContent', description: 'portalContentStatus', pages: [contentPath] },
+  { id: 'inquiries', label: 'inquiryModule', description: 'inquiryModuleBody', pages: [inquiriesPath] },
 ] as const
 
 export function usePortalModules() {

@@ -1,0 +1,67 @@
+---
+import { Mail, MapPin, Phone } from "@lucide/astro";
+import { company } from "../../config/company.ts";
+import { contactHero } from "../../config/contact.ts";
+import type { Locale } from "../../config/locales.ts";
+import { contactCopy } from "../../i18n/contact.ts";
+import { translate } from "../../i18n/translations.ts";
+import Header from "../layout/Header.astro";
+import ContactForm from "./ContactForm.astro";
+import ContactLocation from "./ContactLocation.astro";
+import "../../styles/careers.css";
+import "../../styles/contact.css";
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const text = contactCopy[locale];
+const { address, phone, email } = company.contact;
+const addressText = address && translate(locale, address.label);
+---
+
+<main id="main-content" class="careers contact" tabindex="-1">
+  <div class="careers-hero-overlay" data-header-logo-lift="dark-photo">
+    <Header {locale} pagePath="/contact/" variant="original" />
+    <section class="careers-hero" id="home-main-start" tabindex="-1" aria-labelledby="contact-title" data-home-hero>
+      <picture>
+        <source media="(max-width: 47.99rem)" {...contactHero.mobile} />
+        <img {...contactHero.desktop} alt="" fetchpriority="high" />
+      </picture>
+      <div class="careers-wrap careers-hero__content">
+        <h1 id="contact-title">{text.title}</h1>
+        <p>{text.intro}</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="careers-band contact-body">
+    <div class="careers-wrap contact-layout">
+      <section class="careers-prose" aria-labelledby="contact-details">
+        <h2 id="contact-details">{text.details}</h2>
+        <dl class="contact-details">
+          <div>
+            <dt><Mail size={20} aria-hidden="true" />{text.email}</dt>
+            <dd><a class="careers-link" href={`mailto:${email}`}><bdi dir="ltr">{email}</bdi></a></dd>
+          </div>
+          {phone && <div>
+            <dt><Phone size={20} aria-hidden="true" />{text.phone}</dt>
+            <dd><a class="careers-link" href={`tel:${phone}`}><bdi dir="ltr">{phone}</bdi></a></dd>
+          </div>}
+          {address && addressText && <div>
+            <dt><MapPin size={20} aria-hidden="true" />{text.address}</dt>
+            <dd lang={addressText.lang} dir={addressText.dir}>
+              {addressText.text.replace("{postalCode}", address.postalCode)}
+            </dd>
+          </div>}
+        </dl>
+      </section>
+
+      <section class="careers-prose contact-send" aria-labelledby="contact-send">
+        <h2 id="contact-send">{text.form}</h2>
+        <p>{text.formIntro}</p>
+        <ContactForm {locale} {text} />
+      </section>
+    </div>
+  </div>
+
+  <ContactLocation {locale} {text} />
+</main>

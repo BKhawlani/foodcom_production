@@ -6,13 +6,13 @@ import type { CareersCopy } from "../../i18n/careers.ts";
 import { localizedRegionOptions } from "../../i18n/region-options.ts";
 import RegionField from "./RegionField.astro";
 import FieldMessageSpace from "./FieldMessageSpace.astro";
+import InternationalPhone from "../forms/InternationalPhone.astro";
 
 interface Props { locale: Locale; text: CareersCopy }
 const { locale, text } = Astro.props;
 const fields = [
   { name: "fullName", label: text.name, type: "text", autocomplete: "name", maxlength: 120 },
   { name: "email", label: text.email, type: "email", autocomplete: "email", maxlength: 254, dir: "ltr" },
-  { name: "phone", label: text.phone, type: "tel", autocomplete: "tel", maxlength: 40, dir: "ltr", placeholder: "+966 5X XXX XXXX" },
 ] as const;
 const messages = {
   choose: text.choose, replace: text.replace, required: text.required, invalidEmail: text.invalidEmail,
@@ -39,14 +39,21 @@ const formatPages = new Intl.NumberFormat(locale);
     {fields.map(({ name, label, ...attributes }) => (<>
       <div class="careers-field">
         <label for={`career-${name}`}>{label}</label>
-        <input id={`career-${name}`} {name} {...attributes} required aria-describedby={name === "phone" ? "career-phone-help" : `career-${name}-error`} />
-        <FieldMessageSpace messages={name === "email" ? [text.required, text.invalidEmail] : name === "phone" ? [text.required, text.invalidPhone, text.phoneHelp] : [text.required]}>
-          {name === "phone" && <p id="career-phone-help">{text.phoneHelp}</p>}
+        <input id={`career-${name}`} {name} {...attributes} required aria-describedby={`career-${name}-error`} />
+        <FieldMessageSpace messages={name === "email" ? [text.required, text.invalidEmail] : [text.required]}>
           <p id={`career-${name}-error`} class="careers-error" data-error={name} hidden></p>
         </FieldMessageSpace>
       </div>
       {name === "fullName" && <RegionField name="nationality" label={text.nationality} placeholder={text.regionSearch} invalidMessage={text.invalidRegion} />}
     </>))}
+    <div class="careers-field">
+      <label for="career-phone">{text.phone}</label>
+      <InternationalPhone id="career-phone" describedBy="career-phone-help" {locale} />
+      <FieldMessageSpace messages={[text.required, text.invalidPhone, text.phoneHelp]}>
+        <p id="career-phone-help">{text.phoneHelp}</p>
+        <p id="career-phone-error" class="careers-error" data-error="phone" hidden></p>
+      </FieldMessageSpace>
+    </div>
     <RegionField name="country" label={text.country} placeholder={text.residenceSearch} invalidMessage={text.invalidRegion} residence />
     <div class="careers-field">
       <label for="career-city">{text.city}</label>

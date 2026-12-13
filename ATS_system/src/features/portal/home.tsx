@@ -1,11 +1,11 @@
-import { Briefcase, Files, ShieldCheck } from 'lucide-react'
+import { Briefcase, Files, Inbox, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { usePortalModules } from '../../app/permissions'
 import { buttonClass } from '../../shared/ui/controls'
 import { EmptyState } from '../../shared/ui/feedback'
 
-const moduleIcons = { ats: Briefcase, admin: ShieldCheck, content: Files }
+const moduleIcons = { ats: Briefcase, admin: ShieldCheck, content: Files, inquiries: Inbox }
 
 export function PortalHome() {
   const { t } = useTranslation()

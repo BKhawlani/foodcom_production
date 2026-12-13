@@ -6,4 +6,6 @@ Use the Nginx location snippets under infrastructure/nginx inside appropriate HT
 
 For production, use a migration owner distinct from API and worker login roles. Grant CONNECT, schema USAGE and only required table DML. Keep audit records INSERT-only for normal mutations and grant protected audit reads as required by backend operations. Keep DDL, audit deletion, table ownership and backup/restore privileges with controlled operational roles. Override MIGRATION_DATABASE_URL for migrations and use distinct runtime service credentials via Compose overrides or secret injection. The local example uses a single owner credential for developer convenience.
 
+After applying `0005_inquiries`, grant the API login `SELECT, INSERT, UPDATE, DELETE` on `inquiries`, `SELECT, INSERT` on `inquiry_notes`, and `SELECT, INSERT, DELETE` on `inquiry_reads`. The resume worker does not access these tables.
+
 Production acceptance includes version-resolved dependencies and image pins, approved trust boundary and PDF controls, privacy and provider review, encrypted off-server backup with a verified restore, monitoring and load tests. No staging or production deployment is performed by this implementation.

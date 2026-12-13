@@ -49,11 +49,34 @@
 .careers-prose { display: grid; gap: var(--editorial-detail-gap); min-inline-size: 0; align-content: start; }
 .careers-prose > p { max-inline-size: 68ch; }
 .careers-editorial { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-heading-gap); }
-.careers-openings { background: var(--color-background-tint); }
-.careers-empty, .careers-job-list { margin-block-start: var(--section-content-gap); }
-.careers-job-list { border-block-start: 1px solid var(--color-border-decorative); }
-.careers-empty, .careers-job { padding-block-start: var(--section-content-gap); }
-.careers-empty .careers-prose { gap: 0; }
+.careers-openings {
+  padding-block: var(--section-padding-start);
+  background: var(--color-background-tint);
+}
+.careers-openings__intro {
+  gap: calc(var(--editorial-detail-gap) / 2);
+  padding-block-end: var(--section-content-gap);
+  border-block-end: 1px solid var(--color-border-decorative);
+}
+.careers-openings__content {
+  display: grid;
+  gap: var(--section-content-gap);
+  padding-block-start: var(--section-content-gap);
+}
+.careers-empty {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--editorial-detail-gap) / 2);
+  text-align: center;
+}
+.careers-empty p { max-inline-size: 58ch; text-wrap: balance; }
+.careers-openings [data-jobs-status] { text-align: center; }
+.careers-openings .careers-openings__apply { justify-self: center; text-decoration: none; }
+.careers-openings .careers-openings__apply:hover {
+  border-color: var(--color-brand-secondary);
+  background: var(--color-brand-secondary);
+}
+.careers-job + .careers-job { padding-block-start: var(--section-content-gap); }
 .careers-job { display: grid; align-items: center; gap: var(--editorial-detail-gap); padding-block-end: var(--section-content-gap); border-block-end: 1px solid var(--color-border-decorative); }
 .careers-job__facts { display: flex; flex-wrap: wrap; gap: var(--editorial-detail-gap) var(--section-content-gap); }
 .careers-job__facts dt { color: var(--color-text-secondary); }

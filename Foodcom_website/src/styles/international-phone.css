@@ -1,0 +1,117 @@
+.phone-input {
+  display: flex;
+  align-items: stretch;
+  min-inline-size: 0;
+  block-size: var(--control-size);
+  border: 1px solid var(--color-text-secondary);
+  border-radius: .25rem;
+  background: var(--color-background-white);
+}
+.phone-input:has(.phone-input__number[aria-invalid="true"]) {
+  border-color: var(--careers-error-color);
+  outline: 1px solid var(--careers-error-color);
+}
+.phone-input__trigger,
+.phone-input__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  white-space: nowrap;
+}
+.phone-input__trigger {
+  justify-content: space-between;
+  flex: 0 0 6.25rem;
+  padding-inline: .55rem;
+  border-inline-end: 1px solid var(--color-border-decorative);
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+  background: var(--color-background-tint);
+  color: var(--color-text-heading);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.phone-input__trigger:disabled { cursor: default; }
+.phone-input__trigger:not(:disabled):hover { border-inline-end-color: var(--color-text-secondary); }
+.phone-input__trigger > svg { flex: none; }
+.phone-input img { flex: none; object-fit: contain; }
+.careers-field .phone-input input.phone-input__number {
+  flex: 1 1 0;
+  inline-size: 0;
+  block-size: auto;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+}
+.careers .phone-input .phone-input__number[aria-invalid="true"] { outline: none; }
+.careers .phone-input :is(.phone-input__trigger, .phone-input__number):focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: -3px;
+}
+.phone-input input::placeholder { color: var(--color-text-secondary); opacity: 1; }
+
+.phone-input__popup {
+  position: fixed;
+  inset: auto;
+  display: none;
+  left: var(--phone-popup-left);
+  inline-size: var(--phone-popup-width);
+  max-block-size: var(--phone-popup-height);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-text-secondary);
+  border-radius: .25rem;
+  color: var(--color-text-primary);
+  background: var(--color-background-white);
+  box-shadow: 0 8px 24px rgb(6 46 43 / 12%);
+  overflow: hidden;
+}
+.phone-input__popup:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.phone-input__search {
+  position: relative;
+  flex: none;
+  padding: .5rem;
+  border-block-end: 1px solid var(--color-border-decorative);
+}
+.careers-field .phone-input__search input[role="combobox"] {
+  padding-left: 2.15rem;
+  text-align: start;
+}
+.phone-input__search:dir(rtl) input[role="combobox"] { padding-left: .65rem; padding-right: 2.15rem; }
+.careers .phone-input__search input[role="combobox"]:focus-visible { outline-offset: 1px; }
+.phone-input__search svg {
+  position: absolute;
+  inset-inline-start: 1.12rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+.phone-input__popup [role="listbox"] {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.phone-input__popup [role="option"] {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  min-block-size: 44px;
+  padding: .4rem .75rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.phone-input__popup [role="option"][aria-selected="true"] { font-weight: 650; }
+.phone-input__popup [role="option"]:is([data-active], :hover) {
+  background: var(--color-background-tint);
+  color: var(--color-text-heading);
+}
+.phone-input__popup bdi {
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.careers .phone-input__empty { padding: .65rem .75rem; font-size: .9rem; }

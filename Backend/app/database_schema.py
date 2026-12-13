@@ -1,8 +1,8 @@
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, ForeignKeyConstraint,
+    BigInteger, Boolean, CheckConstraint, Column, Computed, Date, DateTime, ForeignKey, ForeignKeyConstraint,
     Index, Integer, MetaData, String, Table, Text, UniqueConstraint, func, text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
 metadata = MetaData()
 
@@ -60,6 +60,53 @@ password_reset_tokens = table("password_reset_tokens", identifier(), ref("user_i
                               instant("created_at", True, True))
 rate_buckets = table("rate_buckets", identifier(), instant("window_at", True),
                      Column("hits", Integer, nullable=False))
+inquiries = table(
+    "inquiries", identifier(), string("reference", 36, required=True, unique=True),
+    string("full_name", 150, required=True), string("company", 150),
+    string("email", 254, required=True), string("phone", 16, required=True),
+    string("category", 32, required=True), string("message", 4000, required=True),
+    string("language", 2, required=True), string("source", 32, required=True, server_default="website"),
+    string("status", 16, required=True, server_default="new"),
+    ref("assigned_to", "users.id", optional=True),
+    instant("consent_at"), string("privacy_notice_version", 64),
+    instant("archived_at"), ref("archived_by", "users.id", optional=True),
+    instant("deleted_at"), ref("deleted_by", "users.id", optional=True),
+    string("submission_key", 64, required=True, unique=True),
+    string("submission_hash", 64, required=True),
+    string("verification_hash", 64, required=True, unique=True),
+    Column("search_text", TSVECTOR, Computed(
+        "to_tsvector('simple', reference || ' ' || full_name || ' ' || "
+        "coalesce(company, '') || ' ' || email || ' ' || phone || ' ' || message)", persisted=True)),
+    CheckConstraint("category IN ('quotation', 'catering', 'partnership', 'feedback', 'general')",
+                    name="inquiry_category"),
+    CheckConstraint("status IN ('new', 'in_progress', 'resolved', 'closed')", name="inquiry_status"),
+    CheckConstraint("language IN ('ar', 'en', 'tr', 'id')", name="inquiry_language"),
+    CheckConstraint("(archived_at IS NULL) = (archived_by IS NULL)", name="inquiry_archive_pair"),
+    CheckConstraint("(deleted_at IS NULL) = (deleted_by IS NULL)", name="inquiry_delete_pair"),
+    CheckConstraint("(consent_at IS NULL) = (privacy_notice_version IS NULL)", name="inquiry_consent_pair"),
+    *history(),
+)
+inquiry_notes = table(
+    "inquiry_notes", identifier(),
+    Column("inquiry_id", String(128), ForeignKey("inquiries.id", ondelete="CASCADE"), nullable=False),
+    ref("author_id", "users.id"), string("content", 4000, required=True), *history(),
+)
+inquiry_reads = table(
+    "inquiry_reads",
+    Column("inquiry_id", String(128), ForeignKey("inquiries.id", ondelete="CASCADE"), primary_key=True),
+    ref("user_id", "users.id", primary=True), instant("read_at", True),
+)
+Index("ix_inquiry_search", inquiries.c.search_text, postgresql_using="gin")
+Index("ix_inquiry_inbox", inquiries.c.created_at, inquiries.c.id,
+      postgresql_where=inquiries.c.deleted_at.is_(None) & inquiries.c.archived_at.is_(None))
+Index("ix_inquiry_status", inquiries.c.status, inquiries.c.created_at)
+Index("ix_inquiry_category", inquiries.c.category, inquiries.c.created_at)
+Index("ix_inquiry_assignee", inquiries.c.assigned_to, inquiries.c.created_at)
+Index("ix_inquiry_archive", inquiries.c.archived_at, inquiries.c.created_at, inquiries.c.id,
+      postgresql_where=inquiries.c.archived_at.is_not(None) & inquiries.c.deleted_at.is_(None))
+Index("ix_inquiry_trash", inquiries.c.deleted_at, inquiries.c.created_at, inquiries.c.id,
+      postgresql_where=inquiries.c.deleted_at.is_not(None))
+Index("ix_inquiry_notes", inquiry_notes.c.inquiry_id, inquiry_notes.c.created_at, inquiry_notes.c.id)
 careers_permits = table("careers_permits", identifier(), string("submission_id", 36, required=True),
                         string("body_hash", 64, required=True), instant("expires_at", True), instant("used_at"))
 ai_provider_days = table("ai_provider_days", identifier("provider"), Column("day", Date, primary_key=True),
@@ -146,4 +193,6 @@ Index("ix_sessions_user", sessions.c.user_id, sessions.c.expires_at)
 Index("ix_user_roles_role", user_roles.c.role_id)
 Index("ix_password_reset_user", password_reset_tokens.c.user_id)
 Index("ix_audit_date", audit_logs.c.created_at.desc())
+Index("ix_inquiry_audit_entity", audit_logs.c.entity_id, audit_logs.c.created_at, audit_logs.c.id,
+      postgresql_where=audit_logs.c.entity_type == "inquiry")
 Index("ix_interview_assignment", interviews.c.interviewer_id, interviews.c.application_id)

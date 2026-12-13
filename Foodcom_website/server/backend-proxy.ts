@@ -1,7 +1,12 @@
 const paths = new Map([
   ["/api/careers/config", "GET"], ["/api/careers/jobs", "GET"], ["/api/careers/apply", "POST"],
   ["/api/careers/verify", "POST"],
+  ["/api/contact/config", "GET"], ["/api/contact/submit", "POST"],
 ]);
+
+export function isPublicApi(path: string) {
+  return path.startsWith("/api/careers/") || path.startsWith("/api/contact/");
+}
 
 export const localBackendOrigin = "http://localhost:8000";
 
@@ -17,7 +22,7 @@ export function backendOrigin(value?: string, local = false) {
   return url;
 }
 
-export async function proxyCareers(request: Request, origin: URL | null, local = false) {
+export async function proxyPublicApi(request: Request, origin: URL | null, local = false) {
   const incoming = new URL(request.url);
   const localVerification = local && incoming.pathname === "/api/careers/verify";
   const method = paths.get(incoming.pathname);

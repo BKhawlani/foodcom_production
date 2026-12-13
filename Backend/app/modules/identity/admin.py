@@ -14,7 +14,7 @@ from app.database import new_id, now
 from app.database_schema import audit_logs, password_reset_tokens, permissions, role_permissions
 from app.database_schema import roles, sessions, settings, user_roles, users
 from app.modules.identity.access import (
-    IDENTITY_LOCK, ROLES, SUPER, Actor, Body, MutationReceipt, NewPassword, allow, can_manage_target,
+    IDENTITY_LOCK, INQUIRY_TRASH_GRANTS, ROLES, SUPER, Actor, Body, MutationReceipt, NewPassword, allow, can_manage_target,
     current, hasher, invalidate_security, need, revoke_all, rights,
 )
 
@@ -410,6 +410,8 @@ def role_detail(role_id: str, db: DB, actor: Annotated[dict, Depends(need("admin
 def write_role(body, request, db, role_id=None):
     actor = writer(request, db, "admin.roles.manage")
     grants = set(body.permissionIds)
+    if grants & INQUIRY_TRASH_GRANTS:
+        raise Problem(422, "INVALID_PERMISSION")
     if len(grants) != db.scalar(select(func.count()).select_from(permissions).where(permissions.c.id.in_(grants))):
         raise Problem(422, "INVALID_PERMISSION")
     if not grants <= actor["permissions"]:
@@ -494,7 +496,8 @@ def delete_test_role(role_id: str, request: Request, db: DB):
 
 @router.get("/permissions", response_model=AdminEnvelope[list[PermissionData]])
 def permission_list(db: DB, actor: Annotated[dict, Depends(need("admin.roles.manage"))]):
-    return envelope(rows(db, select(permissions).order_by(permissions.c.id)))
+    return envelope(rows(db, select(permissions).where(permissions.c.id.not_in(INQUIRY_TRASH_GRANTS))
+                         .order_by(permissions.c.id)))
 
 
 @router.get("/audit-logs", response_model=AdminEnvelope[AdminPage[AuditData]])

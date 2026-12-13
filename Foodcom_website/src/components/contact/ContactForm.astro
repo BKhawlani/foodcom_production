@@ -1,0 +1,84 @@
+---
+import { CircleAlert, CircleCheck } from "@lucide/astro";
+import type { Locale } from "../../config/locales.ts";
+import type { ContactCopy } from "../../i18n/contact.ts";
+import FieldMessageSpace from "../careers/FieldMessageSpace.astro";
+import InternationalPhone from "../forms/InternationalPhone.astro";
+
+interface Props { locale: Locale; text: ContactCopy }
+const { locale, text } = Astro.props;
+const fields = [
+  { name: "full_name", label: text.fullName, type: "text", completion: "name", min: 2, max: 150 },
+  { name: "company", label: text.company, type: "text", completion: "organization", max: 150 },
+  { name: "email", label: text.emailField, type: "email", completion: "email", max: 254 },
+] as const;
+---
+
+<noscript><p>{text.noScript}</p></noscript>
+<form class="careers-form contact-form" data-contact-form data-locale={locale}
+  method="post" action="/api/contact/submit" novalidate>
+  <fieldset class="careers-form__fields">
+    {fields.map((field) => (
+      <div class="careers-field">
+        <label for={`contact-${field.name}`}>{field.label}</label>
+        <input id={`contact-${field.name}`} name={field.name} type={field.type}
+          autocomplete={field.completion} required={field.name !== "company"}
+          minlength={"min" in field ? field.min : undefined} maxlength={field.max}
+          dir={field.type === "text" ? "auto" : "ltr"} />
+        <FieldMessageSpace messages={[text.errors[field.name]]}>
+          <p id={`contact-${field.name}-error`} class="careers-error" hidden>{text.errors[field.name]}</p>
+        </FieldMessageSpace>
+      </div>
+    ))}
+    <div class="careers-field">
+      <label for="contact-phone">{text.phoneField}</label>
+      <InternationalPhone id="contact-phone" describedBy="contact-phone-hint" {locale} />
+      <FieldMessageSpace messages={[text.phoneHint, text.errors.phone]}>
+        <p class="contact-hint" id="contact-phone-hint">{text.phoneHint}</p>
+        <p id="contact-phone-error" class="careers-error" hidden>{text.errors.phone}</p>
+      </FieldMessageSpace>
+    </div>
+    <div class="careers-field careers-field--wide">
+      <label for="contact-category">{text.category}</label>
+      <select id="contact-category" name="category" required>
+        <option value="" disabled selected>{text.choose}</option>
+        {Object.entries(text.categories).map(([key, label]) => <option value={key}>{label}</option>)}
+      </select>
+      <FieldMessageSpace messages={[text.errors.category]}>
+        <p id="contact-category-error" class="careers-error" hidden>{text.errors.category}</p>
+      </FieldMessageSpace>
+    </div>
+    <div class="careers-field careers-field--wide">
+      <label for="contact-message">{text.message}</label>
+      <textarea id="contact-message" name="message" required minlength={10} maxlength={4000} rows={4}
+        dir="auto"></textarea>
+      <FieldMessageSpace messages={[text.errors.message]}>
+        <p id="contact-message-error" class="careers-error" hidden>{text.errors.message}</p>
+      </FieldMessageSpace>
+    </div>
+  </fieldset>
+
+  <div data-contact-challenge class="contact-challenge"></div>
+  <div class="contact-form-actions">
+    <button class="careers-submit" type="submit">{text.submit}</button>
+    <p class="contact-live" role="status" aria-live="polite" data-contact-live data-sending={text.sending}></p>
+  </div>
+  <p role="alert" class="sr-only" data-contact-validation data-invalid={text.invalid}></p>
+  <div role="alert" class="careers-outcome careers-outcome--error" data-contact-error hidden
+    data-invalid={text.invalid} data-rate-limit={text.rateLimit} data-verification={text.verification}
+    data-unavailable={text.unavailable} data-conflict={text.conflict}>
+    <CircleAlert class="careers-outcome__icon" size={22} aria-hidden="true" />
+    <div class="careers-outcome__copy"><h3>{text.errorTitle}</h3><p data-contact-error-copy></p></div>
+  </div>
+  <div class="careers-outcome" data-contact-success hidden tabindex="-1">
+    <CircleCheck class="careers-outcome__icon" size={22} aria-hidden="true" />
+    <div class="careers-outcome__copy">
+      <h3>{text.successTitle}</h3><p>{text.success}</p>
+      <p class="careers-outcome__reference"><bdi dir="ltr" data-contact-reference></bdi></p>
+    </div>
+  </div>
+</form>
+
+<script>
+  import "../../scripts/contact-form.ts";
+</script>
