@@ -11,7 +11,7 @@ export function PortalHome() {
   const { t } = useTranslation()
   const modules = usePortalModules()
   return <section className="portal-home">
-    <div className="page-intro"><h1><bdi lang="en">FOODCOM</bdi> {t('portalName')}</h1></div>
+    <div className="page-intro"><h1> {t('portalName')}</h1></div>
     {modules.length ? <div className="portal-modules">
       {modules.map(module => {
         const Icon = moduleIcons[module.id]

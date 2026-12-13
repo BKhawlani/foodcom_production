@@ -88,7 +88,7 @@ function SidebarContent({ collapsed = false, onNavigate, onSignOut }: { collapse
   return (
     <>
       <Link to={backendMode ? '/' : '/dashboard'} className="sidebar-brand" data-compact={collapsed}
-        onClick={onNavigate} aria-label={`FOODCOM · ${t(backendMode ? 'portalHome' : 'overview')}`}>
+        onClick={onNavigate} aria-label={`FOODCOMa · ${t(backendMode ? 'portalHome' : 'overview')}`}>
         <FoodcomLogo decorative />
         <img className="sidebar-brand-icon" src="/brand/favicon.png" width={28} height={28} alt="" />
       </Link>
