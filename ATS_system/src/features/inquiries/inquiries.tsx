@@ -8,7 +8,7 @@ import { inquiriesApi, inquiryCategories, inquiryStatuses } from '../../data/inq
 import type { InquiryEmployee, InquiryFolder, InquirySort } from '../../data/inquiries-api'
 import { formatDate, formatNumber, normalizeLanguage } from '../../shared/i18n'
 import type { MessageKey } from '../../shared/i18n'
-import { Button, Checkbox, Input, SearchInput, Select } from '../../shared/ui/controls'
+import { Button, Checkbox, SearchInput, Select } from '../../shared/ui/controls'
 import { DataTable, Pagination, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '../../shared/ui/data-display'
 import { EmptyState, Toast } from '../../shared/ui/feedback'
 import { Confirm, ListHeader, ListState, useWork } from '../administration/workspace'
@@ -43,7 +43,6 @@ export default function Inquiries() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(false)
   const folder = filters.folder === 'trash' && !canDelete ? 'inbox' : filters.folder
-  const dateError = !!(filters.fromDate && filters.toDate && filters.fromDate > filters.toDate)
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -57,7 +56,7 @@ export default function Inquiries() {
   const parameters = new URLSearchParams({ page: String(page), pageSize: String(pageSize), q, ...filters, folder, ...order })
   for (const [key, value] of Object.entries({ ...filters, q })) if (!value) parameters.delete(key)
   const listing = useQuery({
-    queryKey: ['inquiries', 'list', parameters.toString()], enabled: !dateError, retry: false,
+    queryKey: ['inquiries', 'list', parameters.toString()], retry: false,
     queryFn: ({ signal }) => inquiriesApi.list(parameters, signal),
   })
   const stats = useQuery({ queryKey: ['inquiries', 'stats'], queryFn: ({ signal }) => inquiriesApi.stats(signal), retry: false })
@@ -116,16 +115,16 @@ export default function Inquiries() {
 
     <div className="admin-panel inquiry-panel">
       <InquiryFilters filters={{ ...filters, folder }} change={changeFilters} search={search} setSearch={setSearch}
-        employees={employees.data ?? []} canDelete={canDelete} dateError={dateError} />
+        employees={employees.data ?? []} canDelete={canDelete} />
       {employees.isError && <div className="inquiry-filter-error">
         <p role="alert">{t('adminLoadFailed')}</p><Button onClick={() => void employees.refetch()}>{t('retry')}</Button>
       </div>}
       {canSelect && visibleSelection.length > 0 && <div className="inquiry-selection">
         <Button variant="danger" onClick={bulkTrash}>{t('inquiryBulkTrash', { count: formatNumber(visibleSelection.length, language) })}</Button>
       </div>}
-      {!dateError && <ListState pending={listing.isPending} error={listing.error} empty={false} retry={() => void listing.refetch()} />}
-      {!dateError && listing.isSuccess && rows.length === 0 && <EmptyState title={t('inquiryEmpty')} />}
-      {!dateError && rows.length > 0 && <DataTable caption={t(folders[folder])}>
+      <ListState pending={listing.isPending} error={listing.error} empty={false} retry={() => void listing.refetch()} />
+      {listing.isSuccess && rows.length === 0 && <EmptyState title={t('inquiryEmpty')} />}
+      {rows.length > 0 && <DataTable caption={t(folders[folder])}>
         <TableHeader><TableRow>
           {canSelect && <TableHeading><Checkbox label={<span className="sr-only">{t('inquirySelectPage')}</span>}
             checked={allSelected} onChange={event => setSelected(event.currentTarget.checked ? rows.map(row => row.id) : [])}
@@ -161,7 +160,7 @@ export default function Inquiries() {
           <TableCell><span className="inquiry-read">{t(row.read ? 'inquiryRead' : 'inquiryUnread')}</span></TableCell>
         </TableRow>)}</TableBody>
       </DataTable>}
-      {!dateError && listing.data && lastPage > 1 && <Pagination page={page} pageCount={lastPage}
+      {listing.data && lastPage > 1 && <Pagination page={page} pageCount={lastPage}
         onPageChange={value => { setPage(value); setSelected([]) }} />}
     </div>
     {openId && <InquiryDialog key={openId} id={openId} employees={employees.data ?? []}
@@ -171,9 +170,9 @@ export default function Inquiries() {
   </section>
 }
 
-function InquiryFilters({ filters, change, search, setSearch, employees, canDelete, dateError }: {
+function InquiryFilters({ filters, change, search, setSearch, employees, canDelete }: {
   filters: Filters; change: (next: Filters) => void; search: string; setSearch: (value: string) => void
-  employees: InquiryEmployee[]; canDelete: boolean; dateError: boolean
+  employees: InquiryEmployee[]; canDelete: boolean
 }) {
   const { t } = useTranslation()
   const edit = <K extends keyof Filters>(key: K, value: Filters[K]) => change({ ...filters, [key]: value })
@@ -199,9 +198,5 @@ function InquiryFilters({ filters, change, search, setSearch, employees, canDele
       <option value="">{t('inquiryAny')}</option><option value="true">{t('inquiryRead')}</option>
       <option value="false">{t('inquiryUnread')}</option>
     </Select>
-    <Input type="date" min="1900-01-01" max="9998-12-31" label={t('inquiryDateFrom')} value={filters.fromDate}
-      onChange={event => edit('fromDate', event.currentTarget.value)} />
-    <Input type="date" min="1900-01-01" max="9998-12-31" label={t('inquiryDateTo')} value={filters.toDate}
-      error={dateError ? t('inquiryDateRange') : undefined} onChange={event => edit('toDate', event.currentTarget.value)} />
   </div>
 }
