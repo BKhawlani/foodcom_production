@@ -27,7 +27,6 @@ const navigation = [
   { to: '/admin/roles', label: 'adminRolesPermissions', icon: ShieldCheck },
   { to: '/admin/audit', label: 'adminAudit', icon: ScrollText },
   { to: contentPath, label: 'portalContent', icon: Files },
-  { to: inquiriesPath, label: 'inquiryModule', icon: Inbox },
   { to: '/settings', label: 'settings', icon: Settings2 },
 ] as const
 
@@ -77,9 +76,15 @@ function SidebarContent({ collapsed = false, onNavigate, onSignOut }: { collapse
   const navigate = useNavigate()
   const available = usePortalModules()
   const current = portalModules.find(module => module.pages.some(path => pathname === path || pathname.startsWith(path + '/')))
-  const visible = navigation.filter(({ to }) => backendMode
-    ? to === '/settings' || (to === inquiriesPath || !!current?.pages.some(path => path === to)) && canVisit(to)
-    : !to.startsWith('/admin/') && to !== '/jobs' && to !== '/ats/users' && to !== contentPath && to !== inquiriesPath)
+  const visible = navigation.filter(({ to }) =>
+  backendMode
+    ? to === '/settings' ||
+      (!!current?.pages.some(path => path === to) && canVisit(to))
+    : !to.startsWith('/admin/') &&
+      to !== '/jobs' &&
+      to !== '/ats/users' &&
+      to !== contentPath
+)
 
   function switchTo(path: string) {
     navigate(path)
@@ -88,7 +93,7 @@ function SidebarContent({ collapsed = false, onNavigate, onSignOut }: { collapse
   return (
     <>
       <Link to={backendMode ? '/' : '/dashboard'} className="sidebar-brand" data-compact={collapsed}
-        onClick={onNavigate} aria-label={`FOODCOMa · ${t(backendMode ? 'portalHome' : 'overview')}`}>
+        onClick={onNavigate} aria-label={`FOODCOM · ${t(backendMode ? 'portalHome' : 'overview')}`}>
         <FoodcomLogo decorative />
         <img className="sidebar-brand-icon" src="/brand/favicon.png" width={28} height={28} alt="" />
       </Link>
