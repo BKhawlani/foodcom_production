@@ -1,6 +1,6 @@
 import {
   ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
-  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound, Inbox,
+  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound,
 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,7 @@ import { useDemoSession } from './demo-session'
 import { backendMode } from '../data/http-dashboard'
 import { usePageLabel } from './page-labels'
 import { useWorkspacePreferences } from './workspace-preferences'
-import { contentPath, inquiriesPath, portalModules, useRouteAccess, usePortalModules } from './permissions'
+import { contentPath, portalModules, useRouteAccess, usePortalModules } from './permissions'
 import { InquiryUnread } from '../features/inquiries/unread'
 
 const navigation = [
