@@ -3,6 +3,7 @@ import { locales, type Locale } from "../../config/locales.ts";
 import { contactCopy } from "../../i18n/contact.ts";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import ContactPage from "../../components/contact/ContactPage.astro";
+import { cmsSection, cmsText } from "../../content/cms-build.ts";
 
 export function getStaticPaths() {
   return locales.map((locale) => ({ params: { locale }, props: { locale } }));
@@ -10,8 +11,10 @@ export function getStaticPaths() {
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
+const editorial = cmsSection<any>("contact.editorial", locale);
+const metadata = editorial ? { title: cmsText(editorial.title, locale), description: cmsText(editorial.description, locale) } : contactCopy[locale];
 ---
 
-<BaseLayout {locale} pagePath="/contact/" metadata={contactCopy[locale]} overlayHeader>
+<BaseLayout {locale} pagePath="/contact/" metadata={metadata} overlayHeader>
   <ContactPage {locale} />
 </BaseLayout>

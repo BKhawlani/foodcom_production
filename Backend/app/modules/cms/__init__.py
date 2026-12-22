@@ -1,0 +1,1 @@
+"""CMS content schema and persistence foundations."""

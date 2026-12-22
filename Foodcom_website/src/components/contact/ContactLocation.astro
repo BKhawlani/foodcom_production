@@ -5,15 +5,18 @@ import type { Locale } from "../../config/locales.ts";
 import type { ContactCopy } from "../../i18n/contact.ts";
 import { translate } from "../../i18n/translations.ts";
 import "../../styles/contact-location.css";
+import { cmsText } from "../../content/cms-build.ts";
 
-interface Props { locale: Locale; text: ContactCopy }
-const { locale, text } = Astro.props;
+interface Props { locale: Locale; text: ContactCopy; cmsInfo?: Record<string, any> }
+const { locale, text, cmsInfo } = Astro.props;
 const locations = company.contact.locations.map((location) => {
   const address = translate(locale, location.address.label);
   return {
     ...location,
     nameText: translate(locale, location.name),
-    addressText: { ...address, text: address.text.replace("{postalCode}", location.address.postalCode) },
+    addressText: cmsInfo ? { text: cmsText(cmsInfo.address, locale), lang: locale, dir: locale === "ar" ? "rtl" : "ltr" } : { ...address, text: address.text.replace("{postalCode}", location.address.postalCode) },
+    displayName: cmsInfo ? cmsText(cmsInfo.location_name, locale) : translate(locale, location.name).text,
+    directionLink: cmsInfo?.map_link ?? location.directionsUrl,
   };
 });
 const main = locations[0]!;
@@ -27,7 +30,7 @@ const ui = text.mapUi;
         <h2 id="contact-location">{text.location}</h2>
         <p lang={main.addressText.lang} dir={main.addressText.dir}>{main.addressText.text}</p>
       </div>
-      <a class="careers-link contact-directions" href={main.directionsUrl}>
+      <a class="careers-link contact-directions" href={main.directionLink}>
         {text.directions}<ArrowUpRight size={18} aria-hidden="true" />
       </a>
     </div>
@@ -46,7 +49,7 @@ const ui = text.mapUi;
         <p data-map-message role="status">{ui.unavailable}</p>
         <div data-map-fallback>
           <p lang={main.addressText.lang} dir={main.addressText.dir}>{main.addressText.text}</p>
-          <a class="careers-link contact-directions" href={main.directionsUrl}>
+          <a class="careers-link contact-directions" href={main.directionLink}>
             {text.directions}<ArrowUpRight size={16} aria-hidden="true" />
           </a>
         </div>
@@ -58,22 +61,22 @@ const ui = text.mapUi;
         <a href="https://www.openstreetmap.org/copyright" lang="en" dir="ltr">© OpenStreetMap</a>
       </div>
 
-      {locations.map(({ id, nameText, addressText, latitude, longitude, phone, directionsUrl }) => (
+      {locations.map(({ id, nameText, displayName, addressText, latitude, longitude, phone, directionLink }) => (
         <template data-map-location data-latitude={latitude} data-longitude={longitude}>
           <button type="button" class="contact-map__marker" data-map-marker
-            aria-haspopup="dialog" aria-expanded="false" aria-label={ui.marker.replace("{name}", nameText.text)}>
+            aria-haspopup="dialog" aria-expanded="false" aria-label={ui.marker.replace("{name}", displayName)}>
             <span class="contact-map__emblem">
               <img src="/images/brand/foodcom-symbol.png" width="24" height="24" alt="" />
             </span>
           </button>
           <div class="contact-map__popup" data-map-popup role="dialog" aria-labelledby={`contact-map-title-${id}`}>
             <div class="contact-map__popup-heading">
-              <h3 id={`contact-map-title-${id}`} lang={nameText.lang} dir={nameText.dir}>{nameText.text}</h3>
+              <h3 id={`contact-map-title-${id}`} lang={nameText.lang} dir={nameText.dir}>{displayName}</h3>
               <button type="button" data-map-close aria-label={ui.close}><X size={18} aria-hidden="true" /></button>
             </div>
             <p lang={addressText.lang} dir={addressText.dir}>{addressText.text}</p>
             {phone && <a class="careers-link" href={`tel:${phone}`}><bdi dir="ltr">{phone}</bdi></a>}
-            <a class="careers-link contact-directions" href={directionsUrl} target="_blank" rel="noopener">
+            <a class="careers-link contact-directions" href={directionLink} target="_blank" rel="noopener">
               {text.directions}<ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </div>

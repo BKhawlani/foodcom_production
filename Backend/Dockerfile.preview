@@ -1,0 +1,33 @@
+FROM node:24-bookworm-slim AS node_runtime
+
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node_runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && apt-get update && apt-get install -y --no-install-recommends libseccomp2 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 preview \
+    && useradd -u 10001 -g preview --no-create-home preview \
+    && install -d -m 0700 -o preview -g preview /data/cms-previews /data/cms-media /data/website-dist
+WORKDIR /srv/Backend
+COPY Backend/requirements.txt ./
+RUN python -m pip install --requirement requirements.txt && python -m pip check
+COPY Backend/app app
+COPY Backend/migrations migrations
+COPY Backend/scripts scripts
+COPY Backend/tests tests
+COPY Backend/alembic.ini Backend/pyproject.toml ./
+WORKDIR /srv/Foodcom_website
+COPY Foodcom_website/package.json Foodcom_website/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY Foodcom_website/astro.config.mjs Foodcom_website/tsconfig.json ./
+COPY Foodcom_website/src src
+COPY Foodcom_website/public public
+COPY Foodcom_website/scripts scripts
+COPY Foodcom_website/server/backend-proxy.ts server/backend-proxy.ts
+USER 10001:10001
+WORKDIR /srv/Backend
+CMD ["python3", "-m", "app.workers.cms_preview_worker"]

@@ -3,21 +3,25 @@ import type { Locale } from "../../config/locales.ts";
 import { aboutAnchors } from "../../config/navigation.ts";
 import { translate } from "../../i18n/translations.ts";
 import SectionHeading from "../ui/SectionHeading.astro";
+import { cmsSection, cmsLocalizedText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
-const eyebrow = translate(locale, "aboutEyebrow");
-const heading = translate(locale, "aboutHeading");
-const paragraphs = (["aboutIntroduction", "aboutCommitment", "aboutAmbition"] as const)
-  .map((key) => translate(locale, key));
+const cms = cmsSection<any>("home.about", locale);
+type EditorialText = { text: string; lang: Locale; dir: "rtl" | "ltr" };
+const eyebrow: EditorialText = cms ? cmsLocalizedText(cms.eyebrow, locale) : translate(locale, "aboutEyebrow");
+const heading: EditorialText = cms ? cmsLocalizedText(cms.heading, locale) : translate(locale, "aboutHeading");
+const paragraphs: EditorialText[] = cms ? cms.paragraphs.map((entry: any) => cmsLocalizedText(entry.text, locale)) : (["aboutIntroduction", "aboutCommitment", "aboutAmbition"] as const).map((key) => translate(locale, key));
 const photos = [
   { id: "02", alt: "aboutPlatingAlt", desktop: [1199, 672], mobile: [480, 269] },
   { id: "01", alt: "aboutImageAlt", desktop: [564, 564], mobile: [480, 480] },
   { id: "03", alt: "aboutSpicesAlt", desktop: [1200, 1626], mobile: [1200, 1626] },
 ] as const;
+type ImageOrderItem = { id: string; image: any };
+const imageOrder: ImageOrderItem[] = cms ? cms.images.map((image: any) => ({ id: image.id, image })) : photos.map((photo) => ({ id: photo.id, image: undefined }));
 ---
 
 <section class="about" aria-labelledby="about-title" data-about>
@@ -29,17 +33,23 @@ const photos = [
       </div>
     </div>
     <div class="about__gallery">
-      {photos.map(({ id, alt, desktop, mobile }) => {
-        const imageAlt = translate(locale, alt);
+        {imageOrder.map(({ id, image }) => {
+        const baseline = photos.find((photo) => photo.id === id)!;
+        const { alt, desktop, mobile } = baseline;
+        const imageAlt: EditorialText = cms ? cmsLocalizedText(image?.image?.alt, locale) : translate(locale, alt);
         const path = `/images/about/about-${id}`;
+        const cmsImage = image?.image;
 
         return (
           <picture class="about__media">
-            <source media={id === "02" ? "(max-width: 32rem)" : "(max-width: 47.99rem)"} srcset={`${path}-mobile.webp`} width={mobile[0]} height={mobile[1]} />
+            {(cmsImage?.mobile || !cms) && <source media={cmsMediaQuery(cmsImage?.mobile_breakpoint, id === "02" ? "(max-width: 32rem)" : "(max-width: 47.99rem)")} srcset={cmsImage ? cmsSrcset(cmsImage.mobile ?? cmsImage.desktop) ?? cmsImageUrl(cmsImage.mobile ?? cmsImage.desktop) : `${path}-mobile.webp`} sizes={cmsImage?.mobile?.sizes ?? undefined} width={cmsImage?.mobile?.width ?? mobile[0]} height={cmsImage?.mobile?.height ?? mobile[1]} />}
             <img
-              src={`${path}-desktop.webp`}
-              width={desktop[0]}
-              height={desktop[1]}
+              src={cmsImage ? cmsImageUrl(cmsImage.desktop ?? cmsImage.mobile) : `${path}-desktop.webp`}
+              srcset={cmsImage ? cmsSrcset(cmsImage.desktop) : undefined}
+              sizes={cmsImage?.desktop?.sizes ?? undefined}
+              width={cmsImage?.desktop?.width ?? desktop[0]}
+              height={cmsImage?.desktop?.height ?? desktop[1]}
+              style={{ objectPosition: cmsImage?.desktop?.position ?? "center" }}
               alt={imageAlt.text}
               lang={imageAlt.lang}
               dir={imageAlt.dir}

@@ -84,6 +84,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - website_dist:/var/www/website-dist:ro
     read_only: true
     tmpfs:
       - /etc/nginx/conf.d:size=1m,uid=101,gid=101,mode=0750,nosuid,nodev,noexec
@@ -116,7 +117,10 @@ services:
 
   admin:
     <<: *static
-    build: ./ATS_system
+    build:
+      context: ./ATS_system
+      args:
+        VITE_PUBLIC_WEBSITE_URL: ${PUBLIC_WEBSITE_URL:?Set PUBLIC_WEBSITE_URL}
 
   api:
     <<: *backend
@@ -125,6 +129,8 @@ services:
     environment:
       <<: *backend-env
       FORWARDED_ALLOW_IPS: ${NGINX_PROXY_IP:-172.30.240.2}
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
       CAREERS_MODE: ${CAREERS_MODE:-off}
       PRIVACY_NOTICE_VERSION: ${PRIVACY_NOTICE_VERSION:-}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
@@ -146,7 +152,11 @@ services:
       CAREERS_PROCESSING_SECONDS: ${CAREERS_PROCESSING_SECONDS:-25}
       CAREERS_STORAGE_MIN_FREE_MIB: ${CAREERS_STORAGE_MIN_FREE_MIB:-512}
     command: [uvicorn, "app.main:app", --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log, --limit-concurrency, "32", --timeout-graceful-shutdown, "90"]
-    volumes: ["private_files:/data/private"]
+    volumes:
+      - private_files:/data/private
+      - cms_media:/data/cms-media:rw
+      - cms_previews:/data/cms-previews:ro
+      - website_dist:/data/website-dist:ro
     networks:
       api_proxy: {}
       database: {}
@@ -195,6 +205,57 @@ services:
       retries: 3
     cpus: 1.0
     mem_limit: 1024m
+
+  cms-worker:
+    image: foodcom-v2/cms-worker:production
+    build:
+      context: .
+      dockerfile: Backend/Dockerfile.preview
+    pull_policy: never
+    init: true
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,uid=10001,gid=10001,mode=0700,nosuid,nodev,noexec
+      - /srv/Foodcom_website/.astro:size=512m,uid=10001,gid=10001,mode=0700,nosuid,nodev,noexec
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 256
+    restart: unless-stopped
+    command: [python, -m, app.workers.cms_worker]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: ${CMS_WORKER_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL in .env.production}}
+      CMS_MEDIA_ROOT: /data/cms-media
+      CMS_PREVIEW_ROOT: /data/cms-previews
+      CMS_WEBSITE_DIST_ROOT: /data/website-dist
+      CMS_WEBSITE_SOURCE_ROOT: /srv/Foodcom_website/public
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PREVIEW_BUILD_TIMEOUT: ${CMS_BUILD_TIMEOUT_SECONDS:-600}
+      CMS_PUBLISH_BUILD_TIMEOUT: ${CMS_BUILD_TIMEOUT_SECONDS:-600}
+      CMS_BUILD_MIN_FREE_MIB: ${CMS_BUILD_MIN_FREE_MIB:-2048}
+      CMS_PREVIEW_TTL_HOURS: ${CMS_PREVIEW_TTL_HOURS:-24}
+      CMS_PREVIEW_RETENTION: ${CMS_PREVIEW_RETENTION:-12}
+      CMS_RELEASE_RETENTION_COUNT: ${CMS_RELEASE_RETENTION_COUNT:-3}
+      CMS_CLOUDFLARE_PURGE_ENABLED: ${CMS_CLOUDFLARE_PURGE_ENABLED:-false}
+      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CMS_PUBLIC_CACHE_HOSTS: ${CMS_PUBLIC_CACHE_HOSTS:-${PUBLIC_HOST}}
+      CMS_CACHE_PURGE_MAX_ATTEMPTS: ${CMS_CACHE_PURGE_MAX_ATTEMPTS:-8}
+    volumes:
+      - cms_media:/data/cms-media:ro
+      - cms_previews:/data/cms-previews:rw
+      - website_dist:/data/website-dist:rw
+    networks:
+      database: {}
+      outbound: { gw_priority: 1 }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 90s
+    logging: *logging
+    cpus: 1.5
+    mem_limit: 3g
 
   migrate:
     <<: *backend
@@ -255,3 +316,6 @@ networks:
 volumes:
   postgres_data: {}
   private_files: {}
+  cms_media: {}
+  cms_previews: {}
+  website_dist: {}

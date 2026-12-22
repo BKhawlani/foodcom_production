@@ -7,6 +7,7 @@ import LanguageSwitcher from "./LanguageSwitcher.astro";
 import MobileNavigation from "./MobileNavigation.astro";
 import Navigation from "./Navigation.astro";
 import "../../styles/header.css";
+import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
@@ -15,6 +16,10 @@ interface Props {
 }
 
 const { locale, pagePath, variant = "default" } = Astro.props;
+const branding = cmsSection<any>("site.branding", locale);
+const logoImage = branding?.logo;
+const logo = branding ? { ...company.logo, src: cmsImageUrl(logoImage.desktop ?? logoImage.mobile) } : company.logo;
+const logoAlt = branding ? cmsText(branding.logo.alt, locale) : locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin;
 const skip = translate(locale, "skipToContent");
 const floating = variant === "floating";
 const idSuffix = floating ? "-floating" : "";
@@ -29,7 +34,10 @@ const idSuffix = floating ? "-floating" : "";
   <div class="site-header__rail">
     <a class="site-header__skip" href={variant === "original" ? "#home-main-start" : "#main-content"} lang={skip.lang} dir={skip.dir}>{skip.text}</a>
     <a class="site-header__brand" href={localePath(locale)} translate="no">
-      <img {...company.logo} alt={locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin} fetchpriority="high" />
+      {branding ? <picture class="site-header__logo-picture">
+        {logoImage.mobile && <source media={cmsMediaQuery(logoImage.mobile_breakpoint, "(max-width: 47.99rem)")} srcset={cmsSrcset(logoImage.mobile) ?? cmsImageUrl(logoImage.mobile)} sizes={logoImage.mobile.sizes ?? undefined} />}
+        <img {...logo} srcset={cmsSrcset(logoImage.desktop) ?? undefined} sizes={logoImage.desktop?.sizes ?? undefined} alt={logoAlt} fetchpriority="high" />
+      </picture> : <img {...logo} alt={logoAlt} fetchpriority="high" />}
     </a>
     <Navigation locale={locale} pagePath={pagePath} desktop />
     <LanguageSwitcher locale={locale} pagePath={pagePath} idSuffix={idSuffix} />
@@ -110,3 +118,7 @@ const idSuffix = floating ? "-floating" : "";
     if (header) trackHeaderScroll(header);
   }
 </script>
+
+<style>
+  .site-header__logo-picture { display: block; }
+</style>

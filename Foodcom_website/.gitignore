@@ -5,6 +5,7 @@ docs/
 # Build output
 dist/
 .astro/
+/phase5-*/
 
 # Cache
 .cache/
@@ -23,6 +24,7 @@ dist/
 # Testing and diagnostics
 playwright-report/
 test-results/
+/output/playwright/
 coverage/
 diagnostics/
 *.har

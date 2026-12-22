@@ -1,0 +1,103 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: intake_e2e
+      POSTGRES_USER: intake_e2e
+      POSTGRES_PASSWORD: ${INTAKE_TEST_DB_PASSWORD:?Set an ephemeral test password}
+    tmpfs:
+      - /var/lib/postgresql/data:size=768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intake_e2e -d intake_e2e"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [intake]
+    mem_limit: 768m
+
+  migrate:
+    image: foodcom-v2-local-api:latest
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp:size=64m]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment: &app_environment
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://intake_e2e:${INTAKE_TEST_DB_PASSWORD}@db:5432/intake_e2e
+      MIGRATION_DATABASE_URL: postgresql+psycopg://intake_e2e:${INTAKE_TEST_DB_PASSWORD}@db:5432/intake_e2e
+      DASHBOARD_PUBLIC_ORIGIN: ${INTAKE_ADMIN_ORIGIN:?Set isolated Admin origin}
+      CAREERS_ALLOWED_ORIGIN: ${INTAKE_CAREERS_ORIGINS:-${INTAKE_PUBLIC_ORIGIN:?Set isolated Nginx origin}}
+      CAREERS_MODE: synthetic
+      PRIVACY_NOTICE_VERSION: phase9b-connected-e2e
+      TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      CONTACT_MODE: synthetic
+      CONTACT_PRIVACY_NOTICE_VERSION: phase9b-connected-e2e
+      CONTACT_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      CONTACT_TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      AI_MODE: off
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [intake]
+    restart: "no"
+
+  api:
+    image: foodcom-v2-local-api:latest
+    user: "10001:10001"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log", "--limit-concurrency", "32"]
+    environment:
+      <<: *app_environment
+      PYTHONPATH: /srv/backend
+    ports:
+      - "127.0.0.1:${INTAKE_API_PORT:?Set isolated API port}:8000"
+    volumes:
+      - ./scripts/connected_intake_fixture.py:/tmp/connected_intake_fixture.py:ro
+    tmpfs:
+      - /tmp:size=128m
+      - /data/private:size=1024m,uid=10001,gid=10001,mode=0700,noexec,nosuid
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [intake]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/database', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    mem_limit: 1536m
+    pids_limit: 128
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - "127.0.0.1:${INTAKE_NGINX_PORT:?Set isolated Nginx port}:8080"
+    volumes:
+      - intake_website_dist:/var/www/website-dist:ro
+      - ./infrastructure/nginx/published-site.conf:/etc/nginx/conf.d/default.conf:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+      - /var/cache/nginx:size=32m
+      - /var/run:size=8m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [intake]
+    depends_on: [api]
+    mem_limit: 128m
+    pids_limit: 64
+
+networks:
+  intake:
+
+volumes:
+  intake_website_dist:
+    external: true
+    name: ${INTAKE_WEBSITE_DIST_VOLUME:-foodcom-v2-local_website_dist}

@@ -68,6 +68,8 @@
   "department": "القسم",
   "location": "الموقع",
   "employment": "نوع الدوام",
+  "viewDetails": "عرض التفاصيل",
+  "closeDetails": "إغلاق تفاصيل الوظيفة",
   "apply": "التقديم لهذه الوظيفة",
   "invalidConsent": "وافق على معالجة بيانات التوظيف للمتابعة.",
   "maxSize": "أقصى حجم للملف"

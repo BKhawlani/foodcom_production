@@ -6,12 +6,14 @@ import type { Locale } from "../../config/locales.ts";
 import manifest from "../../content/hero-slides.json" with { type: "json" };
 import { heroCopy, heroLabels } from "../../i18n/hero.ts";
 import "../../styles/hero.css";
+import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
+const cms = cmsSection<any>("home.hero", locale);
 const labels = heroLabels(locale);
 const imageDir = "/images/home/hero";
 
@@ -29,23 +31,31 @@ interface SlideConfig {
     mobile?: { file: string; position: string };
   };
 }
+type SlideView = { id: string; surface: string; eyebrow: string; heading: string; description: string; lang: Locale; dir: "rtl" | "ltr"; desktop?: string; mobile?: string; desktopPosition: string; mobilePosition: string; desktopSrcset?: string; mobileSrcset?: string; mobileMedia: string; alt: string; decorative: boolean };
 
 const config: SlideConfig[] = manifest;
-const slides = config.filter(({ enabled }) => enabled).map(({ id, surface, image }) => ({
+const slides: SlideView[] = cms ? cms.slides.filter((s: any) => s.enabled).map((slide: any) => {
+  const copy = slide.translations[locale] ?? slide.translations.ar;
+  return { id: slide.id, surface: slide.surface, eyebrow: cmsText(copy.eyebrow, locale), heading: cmsText(copy.heading, locale), description: cmsText(copy.description, locale), lang: locale, dir: locale === "ar" ? "rtl" : "ltr", alt: slide.image.decorative ? "" : cmsText(slide.image.alt, locale), decorative: slide.image.decorative,
+    desktop: slide.image.desktop ? cmsImageUrl(slide.image.desktop) : undefined, desktopSrcset: cmsSrcset(slide.image.desktop), mobile: slide.image.mobile ? cmsImageUrl(slide.image.mobile) : undefined, mobileSrcset: cmsSrcset(slide.image.mobile),
+    desktopPosition: slide.image.desktop?.position ?? "center", mobilePosition: slide.image.mobile?.position ?? "center", mobileMedia: cmsMediaQuery(slide.image.mobile_breakpoint, "(max-width: 47.99rem)") };
+}) : config.filter(({ enabled }) => enabled).map(({ id, surface, image }) => ({
   id,
   surface,
   ...heroCopy(locale, id),
+  alt: "", decorative: true,
   desktop: photo(image?.desktop?.file ?? `${id}-desktop.webp`),
   mobile: photo(image?.mobile?.file ?? `${id}-mobile.webp`),
   desktopPosition: image?.desktop?.position ?? "center",
   mobilePosition: image?.mobile?.position ?? "center",
+  mobileMedia: "(max-width: 47.99rem)",
 }));
 ---
 
 {slides.length > 0 && (
   <section class="home-hero" aria-label={labels.carousel} data-home-hero>
-    <div class="hero-media" aria-hidden="true">
-      {slides.map(({ id, surface, desktop, mobile, desktopPosition, mobilePosition }, index) => {
+    <div class="hero-media" aria-hidden={slides.every((slide) => slide.decorative) ? "true" : undefined}>
+      {slides.map(({ id, surface, desktop, mobile, desktopPosition, mobilePosition, desktopSrcset, mobileSrcset, mobileMedia, alt }, index) => {
         const ImageSlot = index === 0 ? "div" : "template";
         const source = desktop ?? mobile;
         return (
@@ -62,8 +72,8 @@ const slides = config.filter(({ enabled }) => enabled).map(({ id, surface, image
             {source && (
               <ImageSlot>
                 <picture>
-                  {desktop && mobile && <source media="(max-width: 47.99rem)" srcset={mobile} />}
-                  <img src={source} alt="" fetchpriority={index === 0 ? "high" : "low"} decoding="async" />
+                  {desktop && mobile && <source media={mobileMedia} srcset={mobileSrcset ?? mobile} />}
+                  <img src={source} srcset={desktopSrcset ?? undefined} sizes="100vw" alt={alt} fetchpriority={index === 0 ? "high" : "low"} decoding="async" />
                 </picture>
               </ImageSlot>
             )}

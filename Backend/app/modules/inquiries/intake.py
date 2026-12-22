@@ -4,7 +4,6 @@ import re
 import unicodedata
 from datetime import timedelta
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request, Response
 from pydantic import EmailStr, Field, field_validator, model_validator
@@ -94,7 +93,7 @@ def ready(request):
     if config.contact_turnstile_site_key or config.contact_turnstile_secret_key.get_secret_value():
         config = config.model_copy(update={"turnstile_site_key": config.contact_turnstile_site_key,
                                            "turnstile_secret_key": config.contact_turnstile_secret_key})
-    if (str(request.base_url).rstrip("/") != config.careers_allowed_origin or not config.turnstile_site_key
+    if (not config.careers_origin_allowed(str(request.base_url).rstrip("/")) or not config.turnstile_site_key
             or not config.turnstile_secret_key.get_secret_value()):
         raise Problem(503, "unavailable")
     return config
@@ -102,7 +101,7 @@ def ready(request):
 
 def contact_origin(request):
     config = ready(request)
-    origin_guard(request, config.careers_allowed_origin)
+    origin_guard(request, config.careers_origins)
     address = requester(request)
     if not address:
         raise Problem(403, "forbidden")
@@ -144,7 +143,7 @@ def submit(body: ContactSubmission, request: Request, response: Response, db: DB
         raise Problem(409, "notice_changed")
 
     try:
-        siteverify(body.turnstile_token, address, config, urlsplit(config.careers_allowed_origin).hostname,
+        siteverify(body.turnstile_token, address, config, request.url.hostname,
                    action="contact_submit", mode=config.contact_mode)
     except Problem:
         if replay := previous_receipt(db, key, fingerprint):

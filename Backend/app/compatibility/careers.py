@@ -72,7 +72,7 @@ def ready(request):
     if config.careers_mode == "off":
         raise Problem(503, "closed")
     if (not config.turnstile_site_key or not config.turnstile_secret_key.get_secret_value()
-            or not config.privacy_notice_version or str(request.base_url).rstrip("/") != config.careers_allowed_origin):
+            or not config.privacy_notice_version or not config.careers_origin_allowed(str(request.base_url).rstrip("/"))):
         raise Problem(503, "not_configured")
     return config
 
@@ -80,7 +80,7 @@ def ready(request):
 def intake_origin(request):
     config = ready(request)
     try:
-        origin_guard(request, config.careers_allowed_origin)
+        origin_guard(request, config.careers_origins)
     except Problem as error:
         raise Problem(403, "origin") from error
     address = requester(request)

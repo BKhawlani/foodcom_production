@@ -68,6 +68,8 @@
   "department": "Department",
   "location": "Location",
   "employment": "Employment type",
+  "viewDetails": "View Details",
+  "closeDetails": "Close job details",
   "apply": "Apply for this role",
   "invalidConsent": "Consent to recruitment data processing to continue.",
   "maxSize": "Maximum file size"

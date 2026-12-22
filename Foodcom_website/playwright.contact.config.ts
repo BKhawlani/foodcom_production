@@ -14,6 +14,7 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: publicOrigin,
+    trace: "retain-on-failure",
     hasTouch: true,
     launchOptions: { ...(executablePath ? { executablePath } : {}), args: ["--no-proxy-server"] },
   },

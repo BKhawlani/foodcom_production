@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libseccomp2 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 backend \
     && useradd -u 10001 -g backend --no-create-home backend \
-    && install -d -m 0700 -o backend -g backend /data/private
+    && install -d -m 0700 -o backend -g backend /data/private /data/cms-media /data/cms-previews
 COPY requirements.txt .
 RUN python -m pip install --requirement requirements.txt && python -m pip check
 COPY app app

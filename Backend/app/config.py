@@ -28,6 +28,30 @@ class Settings(BaseSettings):
     contact_turnstile_secret_key: SecretStr = SecretStr("")
     contact_limit: int = Field(8, ge=1, le=60)
     storage_root: Path = Path("/data/private")
+    cms_media_root: Path = Path("/data/cms-media")
+    cms_preview_root: Path = Path("/data/cms-previews")
+    cms_website_dist_root: Path = Path("/data/website-dist")
+    cms_build_min_free_mib: int = Field(2048, ge=64, le=16384)
+    cms_cloudflare_purge_enabled: bool = False
+    cloudflare_zone_id: str = ""
+    cloudflare_api_token: SecretStr = SecretStr("")
+    cms_public_cache_hosts: str = ""
+    cms_cache_purge_max_attempts: int = Field(8, ge=1, le=20)
+    cms_preview_ttl_hours: int = Field(24, ge=1, le=168)
+    cms_preview_retention: int = Field(12, ge=1, le=100)
+    cms_preview_build_timeout: int = Field(600, ge=60, le=1200)
+    cms_preview_fingerprint: str = "foodcom-astro-phase6-v1"
+    cms_publish_build_timeout: int = Field(600, ge=60, le=1200)
+    cms_publish_fingerprint: str = "foodcom-astro-phase7-v1"
+    cms_release_retention_count: int = Field(3, ge=1, le=50)
+    cms_website_source_root: Path | None = None
+    cms_upload_max_bytes: int = Field(15 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+    cms_image_max_pixels: int = Field(40_000_000, ge=1_000_000, le=100_000_000)
+    cms_image_max_dimension: int = Field(8192, ge=512, le=32768)
+    cms_media_upload_slots: int = Field(2, ge=1, le=4)
+    cms_media_processing_slots: int = Field(2, ge=1, le=4)
+    cms_media_processing_seconds: int = Field(45, ge=10, le=120)
+    cms_media_temp_max_bytes: int = Field(64 * 1024 * 1024, ge=15 * 1024 * 1024, le=512 * 1024 * 1024)
     login_limit: int = 8
     careers_limit: int = Field(12, ge=1, le=120)
     careers_verify_limit: int = Field(12, ge=1, le=120)
@@ -70,7 +94,8 @@ class Settings(BaseSettings):
             raise ValueError("Invalid service mode")
         if not self.local and "synthetic" in {self.careers_mode, self.contact_mode}:
             raise ValueError("Synthetic intake requires an isolated local environment")
-        for origin in (self.dashboard_public_origin, self.careers_allowed_origin):
+        origins = (self.dashboard_public_origin, *self.careers_origins)
+        for origin in origins:
             url = urlsplit(origin)
             if (not url.hostname or url.username or url.password or url.path
                     or url.query or url.fragment or origin != f"{url.scheme}://{url.netloc}"):
@@ -86,10 +111,25 @@ class Settings(BaseSettings):
                 raise ValueError("Provider URL is outside the approved endpoint")
         if not 1 <= self.worker_concurrency <= 8 or self.job_lease_seconds < 240:
             raise ValueError("Invalid worker limits")
+        private_root = self.storage_root.resolve()
+        cms_root = self.cms_media_root.resolve()
+        preview_root = self.cms_preview_root.resolve()
+        website_dist_root = self.cms_website_dist_root.resolve()
+        roots = (private_root, cms_root, preview_root, website_dist_root)
+        if any(left == right or left in right.parents or right in left.parents
+               for index, left in enumerate(roots) for right in roots[index + 1:]):
+            raise ValueError("CMS media, previews, and private ATS storage must be isolated")
         if min(self.login_limit, self.careers_limit, self.worker_poll_seconds) <= 0:
             raise ValueError("Rate and polling limits must be positive")
         ZoneInfo(self.reporting_timezone)
         return self
+
+    @property
+    def careers_origins(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(item.strip() for item in self.careers_allowed_origin.split(",") if item.strip()))
+
+    def careers_origin_allowed(self, origin: str) -> bool:
+        return origin in self.careers_origins
 
 
 @lru_cache

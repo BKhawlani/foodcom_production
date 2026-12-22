@@ -165,6 +165,28 @@ server {
     location /api/ { return 404; }
 
     location / {
+        root /var/www/website-dist/current/site;
+        open_file_cache off;
+        try_files $uri $uri/ $uri.html @legacy_website;
+    }
+
+    location ~* \.html$ {
+        root /var/www/website-dist/current/site;
+        add_header Cache-Control "public, max-age=0, must-revalidate" always;
+        try_files $uri @legacy_website;
+    }
+
+    # CMS variants use unique UUID paths. Their bytes never change at a URL.
+    location ~* "^/images/.*/cms/.*/v[0-9]+/[0-9a-f]{32}\.(?:webp|png|jpe?g)$" {
+        root /var/www/website-dist/current/site;
+        expires 1y;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Until the first validated CMS release is activated, serve the existing
+    # website container. This also provides a safe fallback if `current` is absent.
+    location @legacy_website {
         include /etc/nginx/foodcom/upstream-security-headers.conf;
         proxy_http_version 1.1;
         proxy_set_header Connection "";

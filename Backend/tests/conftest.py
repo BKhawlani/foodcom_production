@@ -1,7 +1,9 @@
 import os
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from uuid import uuid4
 
 import pymupdf
@@ -34,6 +36,7 @@ def db_settings(monkeypatch, tmp_path):
     if parsed.database != "recruitment_test":
         pytest.fail("TEST_DATABASE_URL must name the dedicated recruitment_test database.")
     schema = "pytest_" + uuid4().hex
+    cms_media_root = tmp_path.parent / f"{tmp_path.name}-cms-media"
     engine = create_engine(parsed, hide_parameters=True)
     with engine.begin() as conn:
         conn.execute(CreateSchema(schema))
@@ -41,6 +44,8 @@ def db_settings(monkeypatch, tmp_path):
     scoped_url = options.render_as_string(hide_password=False)
     values = {
         "DATABASE_URL": scoped_url, "MIGRATION_DATABASE_URL": scoped_url, "STORAGE_ROOT": str(tmp_path),
+        "CMS_MEDIA_ROOT": str(cms_media_root),
+        "CMS_WEBSITE_SOURCE_ROOT": str(Path(__file__).resolve().parents[2] / "Foodcom_website" / "public"),
         "APP_ENV": "test", "DASHBOARD_PUBLIC_ORIGIN": ORIGIN, "CAREERS_ALLOWED_ORIGIN": ORIGIN,
         "CAREERS_MODE": "synthetic", "PRIVACY_NOTICE_VERSION": "test-notice",
         "TURNSTILE_SITE_KEY": "local-fixture-site", "TURNSTILE_SECRET_KEY": "local-fixture-secret",
@@ -60,6 +65,7 @@ def db_settings(monkeypatch, tmp_path):
         with engine.begin() as conn:
             conn.execute(DropSchema(schema, cascade=True))
         engine.dispose()
+        shutil.rmtree(cms_media_root, ignore_errors=True)
         session_factory.cache_clear()
         get_settings.cache_clear()
 

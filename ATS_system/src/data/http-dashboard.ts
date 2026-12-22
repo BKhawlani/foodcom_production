@@ -14,12 +14,12 @@ export class DashboardApiError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code) }
 }
 
-export async function json<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}, expire = true): Promise<T> {
-  const timeout = AbortSignal.timeout(15_000)
+export async function json<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}, expire = true, timeoutMs = 15_000): Promise<T> {
+  const timeout = AbortSignal.timeout(timeoutMs)
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
   const response = await fetch(path.startsWith('/api/') ? path : root + path, {
     ...init, signal, credentials: 'same-origin', redirect: 'error',
-    headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+    headers: { Accept: 'application/json', ...(init.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
   })
   if (response.status === 401 && expire && typeof window !== 'undefined') window.dispatchEvent(new Event(apiSessionExpired))
   if (response.status === 204 && response.ok) return schema.parse(undefined)

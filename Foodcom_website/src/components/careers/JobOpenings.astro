@@ -20,6 +20,23 @@ const { text } = Astro.props;
       <p role="status" data-jobs-status data-error={text.jobsUnavailable}>{text.jobsLoading}</p>
       <a class="careers-submit careers-openings__apply" href="#career-application" data-general-application>{text.general}</a>
     </div>
+    <dialog class="careers-job-dialog" id="job-details" aria-labelledby="job-details-title" data-job-dialog>
+      <div class="careers-job-dialog__header">
+        <h2 id="job-details-title" data-job-dialog-title dir="auto"></h2>
+        <button class="careers-job-dialog__close" type="button" data-job-dialog-close aria-label={text.closeDetails} autofocus>×</button>
+      </div>
+      <div class="careers-job-dialog__body">
+        <dl class="careers-job-dialog__facts">
+          <div data-job-dialog-fact="department"><dt>{text.department}</dt><dd data-job-dialog-value="department" dir="auto"></dd></div>
+          <div data-job-dialog-fact="location"><dt>{text.location}</dt><dd data-job-dialog-value="location" dir="auto"></dd></div>
+          <div data-job-dialog-fact="employmentType"><dt>{text.employment}</dt><dd data-job-dialog-value="employmentType" dir="auto"></dd></div>
+        </dl>
+        <p class="careers-job-dialog__description" data-job-dialog-value="description" dir="auto"></p>
+      </div>
+      <footer class="careers-job-dialog__footer">
+        <a class="careers-submit careers-job-dialog__apply" href="#career-application" data-job-dialog-apply>{text.apply}</a>
+      </footer>
+    </dialog>
     <template>
       <JobOpeningItem job={{ id: "", title: "", department: "", location: "", employmentType: "", description: "" }} {text} />
     </template>
@@ -34,18 +51,47 @@ const { text } = Astro.props;
     const status = root.querySelector<HTMLElement>("[data-jobs-status]")!;
     const empty = root.querySelector<HTMLElement>("[data-jobs-empty]")!;
     const item = root.querySelector<HTMLTemplateElement>("template")!;
+    const dialog = root.querySelector<HTMLDialogElement>("[data-job-dialog]")!;
+    const dialogTitle = root.querySelector<HTMLElement>("[data-job-dialog-title]")!;
+    const apply = root.querySelector<HTMLAnchorElement>("[data-job-dialog-apply]")!;
+    const close = root.querySelector<HTMLButtonElement>("[data-job-dialog-close]")!;
+
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) dialog.close();
+    });
+    list.addEventListener("click", event => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-job-card]") : null;
+      if (!card) return;
+      dialogTitle.textContent = card.dataset.jobTitle ?? "";
+      for (const key of ["department", "location", "employmentType", "description"] as const) {
+        const value = card.dataset[key] ?? "";
+        const field = dialog.querySelector<HTMLElement>(`[data-job-dialog-value="${key}"]`)!;
+        field.textContent = value;
+        const fact = field.closest<HTMLElement>("[data-job-dialog-fact]");
+        if (fact) fact.hidden = !value;
+        else field.hidden = !value;
+      }
+      apply.dataset.careerJob = card.dataset.jobId ?? "";
+      apply.dataset.jobTitle = card.dataset.jobTitle ?? "";
+      dialog.showModal();
+    });
+    apply.addEventListener("click", () => dialog.close());
+
     void listOpenJobs().then(jobs => {
       for (const job of jobs) {
         const li = item.content.firstElementChild!.cloneNode(true) as HTMLElement;
-        for (const key of ["id", "title", "department", "location", "employmentType", "description"] as const) {
-          const target = li.querySelector<HTMLElement>(`[data-job-value="${key}"]`)!;
+        const card = li.querySelector<HTMLButtonElement>("[data-job-card]")!;
+        card.dataset.jobId = job.id;
+        card.dataset.jobTitle = job.title;
+        for (const key of ["title", "location"] as const) {
+          const target = card.querySelector<HTMLElement>(`[data-job-value="${key}"]`)!;
           target.textContent = job[key] ?? "";
-          if (job[key] == null) (target.closest("dd")?.parentElement ?? target).hidden = true;
         }
-        const link = li.querySelector<HTMLAnchorElement>("[data-career-job]")!;
-        link.dataset.careerJob = job.id;
-        link.dataset.jobTitle = job.title;
-        link.setAttribute("aria-label", `${link.textContent?.trim()} ${job.title}`);
+        for (const key of ["location", "department", "employmentType", "description"] as const) {
+          card.dataset[key] = job[key] ?? "";
+        }
+        if (!job.location) card.querySelector<HTMLElement>(".careers-job__location")!.hidden = true;
         list.append(li);
       }
       status.hidden = true;

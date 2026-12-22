@@ -5,16 +5,22 @@ import { homepageAnchors } from "../../config/navigation.ts";
 import { serviceAnchor, serviceCatalog } from "../../config/services.ts";
 import { translate } from "../../i18n/translations.ts";
 import SectionHeading from "../ui/SectionHeading.astro";
+import { cmsSection, cmsLocalizedText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
-const eyebrow = translate(locale, "servicesEyebrow");
-const heading = translate(locale, "servicesLabel");
+const cms = cmsSection<any>("home.services", locale);
+const editorial = (value: unknown) => cmsLocalizedText(value, locale);
+const eyebrow = cms ? editorial(cms.eyebrow) : translate(locale, "servicesEyebrow");
+const heading = cms ? editorial(cms.heading) : translate(locale, "servicesLabel");
 const next = translate(locale, "servicesNext");
-const services = serviceCatalog.map(({ id, title, description, alt, width }, index) => ({
+type ServiceId = Parameters<typeof serviceAnchor>[0];
+type ServiceView = { id: ServiceId; width: number; number: string; title: ReturnType<typeof translate>; description: ReturnType<typeof translate>; alt: ReturnType<typeof translate>; image?: any };
+const services: ServiceView[] = cms ? cms.items.map((item: any, index: number) => ({ id: item.id as ServiceId, width: item.image.desktop?.width ?? 1080, number: String(index + 1).padStart(2, "0"),
+  title: editorial(item.title), description: editorial(item.description), alt: editorial(item.image.alt), image: item.image })) : serviceCatalog.map(({ id, title, description, alt, width }, index) => ({
   id,
   width,
   number: String(index + 1).padStart(2, "0"),
@@ -40,13 +46,13 @@ const services = serviceCatalog.map(({ id, title, description, alt, width }, ind
     </div>
 
     <div class="services__accordion" data-service-accordion>
-      {services.map(({ id, number, title, description, alt, width }, index) => (
+      {services.map(({ id, number, title, description, alt, width, image }, index) => (
         <details name="catering-services" open={index === 0}>
           <summary><bdi lang={title.lang} dir={title.dir}>{title.text}</bdi></summary>
           <div class="services__panel" id={`service-panel-${id}`} data-service-panel>
             <picture class="services__photo">
-              <source media="(max-width: 36rem)" srcset={`/images/services/${id}-mobile.webp`} width="540" height="360" />
-              <img src={`/images/services/${id}-desktop.webp`} width={width} height={width * 2 / 3} alt={alt.text} lang={alt.lang} dir={alt.dir} loading="lazy" decoding="async" />
+              {(cms ? image?.mobile : true) && <source media={cmsMediaQuery(image?.mobile_breakpoint, "(max-width: 36rem)")} srcset={cms ? cmsSrcset(image!.mobile) ?? cmsImageUrl(image!.mobile) : `/images/services/${id}-mobile.webp`} sizes={image?.mobile?.sizes ?? undefined} width="540" height="360" />}
+              <img src={cms ? cmsImageUrl(image!.desktop ?? image!.mobile) : `/images/services/${id}-desktop.webp`} srcset={cms ? cmsSrcset(image!.desktop) : undefined} sizes={image?.desktop?.sizes ?? undefined} width={width} height={width * 2 / 3} alt={alt.text} lang={alt.lang} dir={alt.dir} style={{ objectPosition: image?.desktop?.position ?? "center" }} loading="lazy" decoding="async" />
             </picture>
             <div class="services__caption">
               <bdi class="services__index" dir="ltr" aria-hidden="true">{number} / {String(services.length).padStart(2, "0")}</bdi>
@@ -71,6 +77,7 @@ const services = serviceCatalog.map(({ id, title, description, alt, width }, ind
     background: var(--color-background-white);
     color: var(--color-text-primary);
   }
+
 
   .services__anchor {
     position: absolute;

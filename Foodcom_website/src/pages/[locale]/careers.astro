@@ -2,6 +2,8 @@
 import { locales, type Locale } from "../../config/locales.ts";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import CareersPage from "../../components/careers/CareersPage.astro";
+import { cmsSection, cmsText } from "../../content/cms-build.ts";
+import { translate } from "../../i18n/translations.ts";
 
 export function getStaticPaths() {
   return locales.map((locale) => ({ params: { locale }, props: { locale } }));
@@ -9,8 +11,9 @@ export function getStaticPaths() {
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
+const editorial = cmsSection<any>("careers.editorial", locale);
 ---
 
-<BaseLayout {locale} pagePath="/careers/" titleKey="navCareers" descriptionKey="careersPreviewDescription" overlayHeader>
+<BaseLayout {locale} pagePath="/careers/" titleKey="navCareers" descriptionKey="careersPreviewDescription" metadata={editorial ? { title: translate(locale, "navCareers").text, description: cmsText(editorial.seo_description, locale) } : undefined} overlayHeader>
   <CareersPage {locale} />
 </BaseLayout>

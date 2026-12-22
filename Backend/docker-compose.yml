@@ -52,6 +52,17 @@ services:
 
   api:
     <<: *app
+    volumes:
+      - private_files:/data/private
+      - cms_media:/data/cms-media:rw
+      - cms_previews:/data/cms-previews:ro
+      - website_dist:/data/website-dist:ro
+      - ../Foodcom_website/public:/srv/Foodcom_website/public:ro
+    environment:
+      CAREERS_ALLOWED_ORIGIN: ${CMS_WEBSITE_ORIGINS:-http://localhost:4340,http://localhost:8000}
+      CONTACT_PRIVACY_NOTICE_VERSION: ${CONTACT_PRIVACY_NOTICE_VERSION:-foodcom-local-v1}
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
     restart: unless-stopped
     networks: [private_db, edge]
     ports: ["127.0.0.1:8000:8000"]
@@ -81,6 +92,65 @@ services:
       timeout: 8s
       retries: 3
 
+  cms-worker:
+    image: foodcom-cms-worker:local
+    build:
+      context: ..
+      dockerfile: Backend/Dockerfile.preview
+    init: true
+    env_file: .env
+    command: ["python", "-m", "app.workers.cms_worker"]
+    environment:
+      CMS_PREVIEW_ROOT: /data/cms-previews
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PREVIEW_BUILD_TIMEOUT: 600
+      CMS_PREVIEW_TTL_HOURS: 24
+      CMS_PREVIEW_RETENTION: 12
+      CMS_WEBSITE_DIST_ROOT: /data/website-dist
+      CMS_WEBSITE_SOURCE_ROOT: /srv/Foodcom_website/public
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PUBLISH_BUILD_TIMEOUT: 600
+      CMS_RELEASE_RETENTION_COUNT: ${CMS_RELEASE_RETENTION_COUNT:-3}
+    volumes:
+      - cms_media:/data/cms-media:ro
+      - cms_previews:/data/cms-previews:rw
+      - website_dist:/data/website-dist:rw
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+      - /srv/Foodcom_website/.astro:size=512m,uid=10001,gid=10001,mode=0700
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [private_db]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+    cpus: 1.5
+    mem_limit: 3g
+    pids_limit: 256
+
+  cms-website:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    init: true
+    ports: ["127.0.0.1:4340:8080"]
+    volumes:
+      - website_dist:/var/www/website-dist:ro
+      - ./infrastructure/nginx/published-site.conf:/etc/nginx/conf.d/default.conf:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+      - /var/cache/nginx:size=32m
+      - /var/run:size=8m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [edge]
+    depends_on: [api]
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
+
 networks:
   private_db:
     internal: true
@@ -89,3 +159,6 @@ networks:
 volumes:
   postgres_data:
   private_files:
+  cms_media:
+  cms_previews:
+  website_dist:

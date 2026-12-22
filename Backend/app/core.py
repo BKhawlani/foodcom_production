@@ -60,7 +60,8 @@ def audit(db, request: Request, action: str, entity: str, entity_id=None, actor=
 
 
 def origin_guard(request, expected):
-    if request.headers.get("origin") != expected or request.headers.get("sec-fetch-site") == "cross-site":
+    allowed = expected if isinstance(expected, (set, frozenset, tuple, list)) else (expected,)
+    if request.headers.get("origin") not in allowed or request.headers.get("sec-fetch-site") == "cross-site":
         raise Problem(403, "FORBIDDEN")
 
 

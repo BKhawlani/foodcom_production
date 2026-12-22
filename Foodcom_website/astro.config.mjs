@@ -64,11 +64,16 @@ const localApi = {
 
 export default defineConfig({
   site: company.siteUrl,
+  publicDir: process.env.FOODCOM_PUBLIC_DIR ?? "./public",
+  cacheDir: process.env.FOODCOM_ASTRO_CACHE_DIR ?? "./.astro",
+  outDir: process.env.FOODCOM_OUT_DIR ?? "./dist",
   output: "static",
   trailingSlash: "always",
   build: { format: "directory" },
   devToolbar: { enabled: false },
-  vite: { plugins: [tailwindcss(), localApi] },
+  vite: { plugins: [tailwindcss(), localApi],
+    define: { "import.meta.env.CMS_PREVIEW": JSON.stringify(process.env.FOODCOM_PREVIEW_MODE === "1"),
+      "import.meta.env.CMS_PREVIEW_ID": JSON.stringify(process.env.FOODCOM_PREVIEW_ID ?? "") } },
   integrations: [{
     name: "careers-pdf-assets",
     hooks: {

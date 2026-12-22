@@ -10,11 +10,18 @@ import ContactForm from "./ContactForm.astro";
 import ContactLocation from "./ContactLocation.astro";
 import "../../styles/careers.css";
 import "../../styles/contact.css";
+import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
-const text = contactCopy[locale];
-const { address, phone, email } = company.contact;
+const editorial = cmsSection<any>("contact.editorial", locale);
+const information = cmsSection<any>("contact.information", locale);
+const hero = cmsSection<any>("contact.hero", locale);
+const text = editorial ? { ...contactCopy[locale], title: cmsText(editorial.title, locale), intro: cmsText(editorial.intro, locale), details: cmsText(editorial.details_heading, locale), location: cmsText(editorial.location_heading, locale), form: cmsText(editorial.form_heading, locale), formIntro: cmsText(editorial.form_intro, locale) } : contactCopy[locale];
+const { address: baselineAddress, phone: baselinePhone, email: baselineEmail } = company.contact;
+const address = information ? { postalCode: information.postal_code, label: "footerAddress" as const } : baselineAddress;
+const phone = information?.phone ?? baselinePhone;
+const email = information?.email ?? baselineEmail;
 const addressText = address && translate(locale, address.label);
 ---
 
@@ -23,8 +30,8 @@ const addressText = address && translate(locale, address.label);
     <Header {locale} pagePath="/contact/" variant="original" />
     <section class="careers-hero" id="home-main-start" tabindex="-1" aria-labelledby="contact-title" data-home-hero>
       <picture>
-        <source media="(max-width: 47.99rem)" {...contactHero.mobile} />
-        <img {...contactHero.desktop} alt="" fetchpriority="high" />
+        {(hero?.mobile || !hero) && <source media={cmsMediaQuery(hero?.mobile_breakpoint, "(max-width: 47.99rem)")} srcset={hero ? cmsSrcset(hero.mobile) ?? cmsImageUrl(hero.mobile) : contactHero.mobile.srcset} sizes={hero?.mobile?.sizes ?? contactHero.mobile.sizes} />}
+        <img src={hero ? cmsImageUrl(hero.desktop ?? hero.mobile) : contactHero.desktop.src} srcset={hero ? cmsSrcset(hero.desktop) : contactHero.desktop.srcset} sizes={hero?.desktop?.sizes ?? contactHero.desktop.sizes} width={hero?.desktop?.width ?? contactHero.desktop.width} height={hero?.desktop?.height ?? contactHero.desktop.height} alt={hero ? cmsText(hero.alt, locale) : ""} fetchpriority="high" />
       </picture>
       <div class="careers-wrap careers-hero__content">
         <h1 id="contact-title">{text.title}</h1>
@@ -49,7 +56,7 @@ const addressText = address && translate(locale, address.label);
           {address && addressText && <div>
             <dt><MapPin size={20} aria-hidden="true" />{text.address}</dt>
             <dd lang={addressText.lang} dir={addressText.dir}>
-              {addressText.text.replace("{postalCode}", address.postalCode)}
+              {information ? cmsText(information.address, locale).replace("{postalCode}", information.postal_code) : addressText.text.replace("{postalCode}", address.postalCode)}
             </dd>
           </div>}
         </dl>
@@ -63,5 +70,5 @@ const addressText = address && translate(locale, address.label);
     </div>
   </div>
 
-  <ContactLocation {locale} {text} />
+  <ContactLocation {locale} {text} cmsInfo={information ?? undefined} />
 </main>

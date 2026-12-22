@@ -22,7 +22,12 @@ const Audit = lazy(() => import('../features/administration/audit'))
 const Jobs = lazy(() => import('../features/administration/jobs'))
 const Reset = lazy(() => import('../features/administration/reset'))
 const Settings = lazy(() => import('../features/settings/settings'))
-const ContentManagement = lazy(() => import('../features/portal/content'))
+const cmsFeature = () => import('../features/portal/content')
+const ContentManagement = lazy(() => cmsFeature().then(module => ({ default: module.ContentManagement })))
+const CmsOverview = lazy(() => cmsFeature().then(module => ({ default: module.CmsOverview })))
+const CmsSectionGroup = lazy(() => cmsFeature().then(module => ({ default: module.CmsSectionGroup })))
+const CmsSectionDetail = lazy(() => cmsFeature().then(module => ({ default: module.CmsSectionDetail })))
+const CmsPlaceholder = lazy(() => cmsFeature().then(module => ({ default: module.CmsPlaceholder })))
 const Inquiries = lazy(() => import('../features/inquiries/inquiries'))
 
 function DocumentTitle() {
@@ -64,7 +69,23 @@ export const router = createBrowserRouter([
             { path: 'admin/users', id: 'users', element: <Suspense fallback={<RouteLoading />}><Restricted path="/admin/users" connected><Users key="global" /></Restricted></Suspense> },
             { path: 'admin/roles', id: 'roles', element: <Suspense fallback={<RouteLoading />}><Restricted path="/admin/roles" connected><Roles /></Restricted></Suspense> },
             { path: 'admin/audit', id: 'audit', element: <Suspense fallback={<RouteLoading />}><Restricted path="/admin/audit" connected><Audit /></Restricted></Suspense> },
-            { path: contentPath, id: 'content', element: <Suspense fallback={<RouteLoading />}><Restricted path={contentPath} connected><ContentManagement /></Restricted></Suspense> },
+            {
+              path: contentPath, id: 'content',
+              element: <Suspense fallback={<RouteLoading />}><ContentManagement /></Suspense>,
+              children: [
+                { index: true, id: 'content-overview', element: <Suspense fallback={<RouteLoading />}><CmsOverview /></Suspense> },
+                { path: 'home', id: 'content-home', element: <Suspense fallback={<RouteLoading />}><CmsSectionGroup groupId="home" /></Suspense> },
+                { path: 'home/:sectionPath', id: 'content-home-section', element: <Suspense fallback={<RouteLoading />}><CmsSectionDetail groupId="home" /></Suspense> },
+                { path: 'careers', id: 'content-careers', element: <Suspense fallback={<RouteLoading />}><CmsSectionGroup groupId="careers" /></Suspense> },
+                { path: 'careers/:sectionPath', id: 'content-careers-section', element: <Suspense fallback={<RouteLoading />}><CmsSectionDetail groupId="careers" /></Suspense> },
+                { path: 'contact', id: 'content-contact', element: <Suspense fallback={<RouteLoading />}><CmsSectionGroup groupId="contact" /></Suspense> },
+                { path: 'contact/:sectionPath', id: 'content-contact-section', element: <Suspense fallback={<RouteLoading />}><CmsSectionDetail groupId="contact" /></Suspense> },
+                { path: 'branding-footer', id: 'content-branding-footer', element: <Suspense fallback={<RouteLoading />}><CmsSectionGroup groupId="branding-footer" /></Suspense> },
+                { path: 'branding-footer/:sectionPath', id: 'content-branding-section', element: <Suspense fallback={<RouteLoading />}><CmsSectionDetail groupId="branding-footer" /></Suspense> },
+                { path: 'media', id: 'content-media', element: <Suspense fallback={<RouteLoading />}><Restricted path="/content/media" connected><CmsPlaceholder kind="media" /></Restricted></Suspense> },
+                { path: 'revisions', id: 'content-revisions', element: <Suspense fallback={<RouteLoading />}><Restricted path="/content/revisions" connected><CmsPlaceholder kind="revisions" /></Restricted></Suspense> },
+              ],
+            },
             { path: inquiriesPath, id: 'inquiries', element: <Suspense fallback={<RouteLoading />}><Restricted path={inquiriesPath} connected><Inquiries /></Restricted></Suspense> },
             ...(Showcase && !backendMode ? [{
               path: '__showcase', id: 'showcase',

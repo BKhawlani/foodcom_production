@@ -4,6 +4,7 @@ import { homepageAnchors } from "../../config/navigation.ts";
 import metrics from "../../content/operational-metrics.json" with { type: "json" };
 import { translate } from "../../i18n/translations.ts";
 import SectionHeading from "../ui/SectionHeading.astro";
+import { cmsSection, cmsLocalizedText } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
@@ -19,11 +20,18 @@ interface Metric {
 }
 
 const { locale } = Astro.props;
-const eyebrow = translate(locale, "capabilitiesLabel");
-const heading = translate(locale, "capabilitiesHeading");
-const intro = translate(locale, "capabilitiesIntro");
+const cms = cmsSection<any>("home.capabilities", locale);
+const editorial = (value: unknown) => cmsLocalizedText(value, locale);
+const eyebrow = cms ? editorial(cms.eyebrow) : translate(locale, "capabilitiesLabel");
+const heading = cms ? editorial(cms.heading) : translate(locale, "capabilitiesHeading");
+const intro = cms ? editorial(cms.intro) : translate(locale, "capabilitiesIntro");
 const formatter = new Intl.NumberFormat(locale, { numberingSystem: "latn" });
-const items = (metrics as Metric[]).map(({ id, value, label, unit, spokenUnit }) => {
+type MetricView = { id: string; count: number | undefined; number: string; label: ReturnType<typeof translate>; unit: ReturnType<typeof translate> | undefined; spokenUnit: ReturnType<typeof translate> | undefined };
+const items: MetricView[] = cms ? cms.metrics.map((metric: any) => ({ id: metric.id, value: metric.value, label: editorial(metric.label), unit: metric.unit && editorial(metric.unit), spokenUnit: metric.spoken_unit && editorial(metric.spoken_unit) })).map(({ id, value, label, unit, spokenUnit }: any) => {
+  const count = typeof value === "number" ? value : undefined;
+  const number = typeof value === "number" ? formatter.format(value) : value;
+  return { id, count, number, label, unit, spokenUnit: spokenUnit ?? unit };
+}) : (metrics as Metric[]).map(({ id, value, label, unit, spokenUnit }) => {
   const count = typeof value === "number" ? value : undefined;
   const number = typeof value === "number" ? formatter.format(value) : value;
   return {

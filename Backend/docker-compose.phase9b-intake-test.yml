@@ -1,0 +1,6 @@
+# One-off isolated intake tests need room for test PDFs and the production free-space guard.
+# This Compose override affects only the temporary test container, never the normal API service.
+services:
+  api:
+    tmpfs: !override
+      - /tmp:size=1024m,mode=1777,nosuid,nodev

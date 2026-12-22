@@ -7,6 +7,7 @@ import { translate } from "../i18n/translations.ts";
 import Header from "../components/layout/Header.astro";
 import Footer from "../components/layout/Footer.astro";
 import "../styles/global.css";
+import { getCmsBuildInput, cmsSection, cmsLocalizedText, cmsText, cmsImageUrl } from "../content/cms-build.ts";
 
 type Message = Parameters<typeof translate>[1];
 
@@ -15,7 +16,7 @@ interface Props {
   pagePath?: `/${string}`;
   titleKey?: Message;
   descriptionKey?: Message;
-  metadata?: { title: string; description: string };
+  metadata?: { title: string; description: string } | undefined;
   showHeader?: boolean;
   overlayHeader?: boolean;
 }
@@ -24,21 +25,28 @@ const { locale, pagePath = "/", titleKey = company.nameKey, descriptionKey = "ab
 const { metadata } = Astro.props;
 const title = metadata ? { text: metadata.title, lang: locale, dir: localeInfo[locale].direction } : translate(locale, titleKey);
 const description = metadata ? { text: metadata.description } : translate(locale, descriptionKey);
-const name = translate(locale, company.nameKey);
+const brandingCms = cmsSection<any>("site.branding", locale);
+const name = brandingCms ? cmsLocalizedText(brandingCms.company_name, locale) : translate(locale, company.nameKey);
 const { direction } = localeInfo[locale];
 const site = company.siteUrl;
 const canonical = new URL(localePath(locale, pagePath), site).href;
 const defaultAlternate = new URL(localePath(defaultLocale, pagePath), site).href;
 const indexable = indexingEnabled && showHeader && publicPagePaths.some((path) => path === pagePath);
 const socialLocales = { ar: "ar_SA", en: "en_US", tr: "tr_TR", id: "id_ID" } satisfies Record<Locale, string>;
-const socialImage = new URL("/images/brand/logo.png", site).href;
+const cmsInput = getCmsBuildInput();
+const socialLogo = brandingCms?.logo.desktop ?? brandingCms?.logo.mobile;
+const socialMedia = socialLogo && cmsInput?.media[socialLogo.media_id];
+const socialImage = new URL(socialLogo ? cmsImageUrl(socialLogo) : "/images/brand/logo.png", site).href;
+const socialImageType = socialMedia?.mimeType ?? "image/png";
+const socialImageWidth = socialLogo?.width ?? 1448;
+const socialImageHeight = socialLogo?.height ?? 1086;
 const organization = showHeader && pagePath === "/" ? JSON.stringify({
   "@context": "https://schema.org",
   "@type": "Organization",
   "@id": `${site}/#organization`,
-  name: company.name.en,
-  legalName: company.name.ar,
-  alternateName: [company.logoLabel.latin, company.logoLabel.ar],
+  name: brandingCms ? cmsText(brandingCms.company_name, "en") : company.name.en,
+  legalName: brandingCms ? cmsText(brandingCms.company_name, "ar") : company.name.ar,
+  alternateName: brandingCms ? [cmsText(brandingCms.logo.alt, "en"), cmsText(brandingCms.logo.alt, "ar")] : [company.logoLabel.latin, company.logoLabel.ar],
   url: `${site}/`,
   logo: socialImage,
   email: company.contact.email,
@@ -62,9 +70,9 @@ const organization = showHeader && pagePath === "/" ? JSON.stringify({
       <meta property="og:url" content={canonical} />
       <meta property="og:site_name" content={name.text} />
       <meta property="og:image" content={socialImage} />
-      <meta property="og:image:type" content="image/png" />
-      <meta property="og:image:width" content="1448" />
-      <meta property="og:image:height" content="1086" />
+      <meta property="og:image:type" content={socialImageType} />
+      <meta property="og:image:width" content={socialImageWidth} />
+      <meta property="og:image:height" content={socialImageHeight} />
       <meta property="og:image:alt" content={locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin} />
       <meta property="og:locale" content={socialLocales[locale]} />
       {locales.filter((language) => language !== locale).map((language) => (

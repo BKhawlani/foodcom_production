@@ -1,0 +1,23 @@
+.cms-media-backdrop:has(> .cms-advanced-dialog) { z-index: 220; }
+.cms-advanced-dialog { inline-size: min(100%, 1000px); }
+.cms-advanced-dialog > .cms-media-dialog-content { padding: 0; overflow: hidden; display: flex; }
+.cms-advanced-layout { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-block-size: 0; inline-size: 100%; }
+.cms-advanced-body { padding: var(--space-3); overflow: auto; min-block-size: 0; }
+.cms-advanced-body fieldset { min-inline-size: 0; border: 1px solid var(--border); padding: var(--space-3); margin-block: var(--space-3); }
+.cms-advanced-body legend { font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.cms-advanced-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2); }
+.cms-advanced-stage { position: relative; margin-inline: auto; overflow: hidden; touch-action: none; cursor: crosshair; direction: ltr; }
+.cms-advanced-stage > img { display: block; inline-size: 100%; block-size: auto; user-select: none; }
+.cms-advanced-stage.is-manual { cursor: grab; }
+.cms-advanced-stage.is-manual:active { cursor: grabbing; }
+.cms-advanced-focal { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%); inline-size: 28px; block-size: 28px; border: 2px solid white; border-radius: 50%; background: #173b35; color: white; pointer-events: none; }
+.cms-advanced-crop { position: absolute; border: 2px solid white; outline: 1px solid #173b35; box-shadow: 0 0 0 1000px rgb(0 0 0 / 35%); pointer-events: none; }
+.cms-advanced-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); margin-block-start: var(--space-3); }
+.cms-advanced-controls label { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1); font-size: var(--text-sm); }
+.cms-advanced-controls input { grid-column: 1 / -1; inline-size: 100%; min-block-size: 32px; accent-color: var(--active-ink); }
+.cms-advanced-value { grid-row: 1; grid-column: 2; direction: ltr; }
+.cms-advanced-library { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); padding: 0; list-style: none; gap: var(--space-2); }
+.cms-advanced-library button { max-inline-size: 100%; overflow-wrap: anywhere; }
+.cms-advanced-body label { font-size: var(--text-sm); }
+.cms-advanced-output { display: block; max-inline-size: 100%; max-block-size: 380px; inline-size: auto; block-size: auto; object-fit: contain; margin-inline: auto; }
+.cms-advanced-layout > footer { padding: var(--space-3); background: var(--surface); }

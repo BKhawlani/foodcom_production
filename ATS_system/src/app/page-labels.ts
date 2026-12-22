@@ -1,8 +1,12 @@
 import { useMatches } from 'react-router-dom'
 import type { MessageKey } from '../shared/i18n'
+import { cmsGroups } from '../features/portal/cms-content'
 
 const pageLabels: Partial<Record<string, MessageKey>> = {
-  portal: 'portalHome', content: 'portalContent', 'ats-users': 'atsUsers',
+  portal: 'portalHome', content: 'portalContent', 'content-overview': 'cmsOverviewTitle',
+  'content-home': 'cmsHome', 'content-careers': 'cmsCareers', 'content-contact': 'cmsContact',
+  'content-branding-footer': 'cmsBrandingFooter', 'content-media': 'cmsMediaLibrary',
+  'content-revisions': 'cmsRevisionHistory', 'ats-users': 'atsUsers',
   inquiries: 'inquiryModule',
   dashboard: 'overview',
   candidates: 'candidates',
@@ -17,5 +21,12 @@ const pageLabels: Partial<Record<string, MessageKey>> = {
 
 export function usePageLabel(): MessageKey {
   const matches = useMatches()
-  return pageLabels[matches.at(-1)?.id ?? ''] ?? 'workspace'
+  const current = matches.at(-1)
+  if (current?.id.endsWith('-section')) {
+    const groupPath = current.pathname.split('/').slice(0, 3).join('/')
+    const group = cmsGroups.find(item => item.path === groupPath)
+    const definition = group?.sections.find(item => item.path === current.params.sectionPath)
+    return definition?.label ?? 'workspace'
+  }
+  return pageLabels[current?.id ?? ''] ?? 'workspace'
 }

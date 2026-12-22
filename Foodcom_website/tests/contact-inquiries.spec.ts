@@ -6,6 +6,27 @@ const adminOrigin = process.env.FOODCOM_CONTACT_ADMIN_ORIGIN;
 const screenshots = fileURLToPath(new URL("../../tmp/contact-refinements/screenshots/", import.meta.url));
 const axePath = createRequire(new URL("../../ATS_system/package.json", import.meta.url)).resolve("axe-core/axe.min.js");
 
+function syntheticPdf() {
+  const content = "0.12 0.34 0.28 rg\n40 720 180 22 re f\n";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>`,
+    `<< /Length ${content.length} >>\nstream\n${content}endstream`,
+  ];
+  let source = "%PDF-1.7\n";
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(source.length);
+    source += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const xref = source.length;
+  source += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) source += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  source += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return { name: "synthetic-browser-resume.pdf", mimeType: "application/pdf", buffer: Buffer.from(source) };
+}
+
 async function audit(page: Page, scope: string) {
   await page.addScriptTag({ path: axePath });
   const issues = await page.evaluate(async selector => {
@@ -30,7 +51,8 @@ async function signIn(page: Page, account: "admin" | "employee") {
   await page.getByLabel("Password", { exact: true }).fill(
     account === "admin" ? "synthetic browser administrator" : "synthetic browser employee");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Inquiries", exact: true })).toBeVisible();
+  // The portal lands on its module picker; the inquiry module is an explicit card action.
+  await expect(page.getByRole("link", { name: "Open Inquiries", exact: true })).toBeVisible({ timeout: 20_000 });
 }
 
 const phoneLabels = { ar: "رقم الهاتف", en: "Phone number", tr: "Telefon numarası", id: "Nomor telepon" };
@@ -51,7 +73,8 @@ for (const [locale, phoneLabel] of Object.entries(phoneLabels)) {
     await expect(page.locator("[data-contact-form] input[name=consent]")).toHaveCount(0);
     await expect(page.locator('.contact-location__heading a[href="https://maps.app.goo.gl/TK91DM7DcokAR8Dq9"]')).toBeVisible();
     await expect(page.locator("[data-company-map]")).toHaveAttribute("data-locale", locale);
-    await expect.poll(() => page.locator(".careers-hero img").evaluate(img => (img as HTMLImageElement).currentSrc)).toMatch(/contact\/hero-mobile-/);
+    await expect.poll(() => page.locator(".careers-hero img").evaluate(img => (img as HTMLImageElement).currentSrc))
+      .toMatch(/(?:contact\/hero-mobile-|\/images\/contact\/cms\/contact-hero\/v\d+\/)[^/]+$/);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (locale === "ar") {
       await audit(page, "[data-contact-form]");
@@ -64,9 +87,15 @@ for (const [locale, phoneLabel] of Object.entries(phoneLabels)) {
     await expect(original.locator('.site-mobile nav a[aria-current="page"]')).toHaveAttribute("href", `/${locale}/contact/`);
     await original.locator(`a[href="/${locale}/careers/"]`).filter({ visible: true }).tap();
     await expect(page).toHaveURL(new RegExp(`/${locale}/careers/?$`));
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+    await expect(page.locator("[data-careers-form]")).toBeVisible();
+    await expect(page.locator("[data-careers-availability]")).toBeVisible();
+    await expect(page.locator("[data-careers-form] [type=submit]")).toBeEnabled();
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/${locale}/contact/`, { waitUntil: "domcontentloaded" });
-    await expect.poll(() => page.locator(".careers-hero img").evaluate(img => (img as HTMLImageElement).currentSrc)).toMatch(/contact\/hero-desktop-/);
+    await expect.poll(() => page.locator(".careers-hero img").evaluate(img => (img as HTMLImageElement).currentSrc))
+      .toMatch(/(?:contact\/hero-desktop-|\/images\/contact\/cms\/contact-hero\/v\d+\/)[^/]+$/);
     if (locale === "en") {
       await captureContact(page, "contact-desktop-en.png");
       await page.setViewportSize({ width: 768, height: 1024 });
@@ -88,10 +117,10 @@ test("official Turnstile submission survives a lost response and can be managed 
   test.setTimeout(120_000);
   const admin = await context.newPage();
   await admin.clock.install();
-  const baseline = admin.waitForResponse(response => response.url().endsWith("/api/admin/inquiries/unread-count"));
   await signIn(admin, "admin");
-  expect((await (await baseline).json()).data.count).toBe(0);
+  const baseline = admin.waitForResponse(response => response.url().endsWith("/api/admin/inquiries/unread-count"));
   await admin.getByRole("link", { name: "Open Inquiries" }).click();
+  expect((await (await baseline).json()).data.count).toBe(0);
   const keys: string[] = [];
   let persistedReference = "";
   await page.route("**/api/contact/submit", async route => {
@@ -111,6 +140,7 @@ test("official Turnstile submission survives a lost response and can be managed 
 
   await page.goto("/en/contact/", { waitUntil: "domcontentloaded" });
   const form = page.locator("[data-contact-form]");
+  await expect(form).toHaveAttribute("data-enhanced", "true");
   const submit = form.getByRole("button", { name: "Send inquiry" });
   const fullName = form.getByLabel("Full name");
   await expect(submit).toBeEnabled();
@@ -153,6 +183,20 @@ test("official Turnstile submission survives a lost response and can be managed 
   await audit(admin, ".inquiries");
   await expect(admin.getByRole("row", { name: /Browser Fixture Sender/ })).toHaveCount(1);
   await expect(admin.getByRole("link", { name: "Unread inquiries (1)" })).toBeVisible();
+  const adminInquiry = admin.getByRole("button", { name: persistedReference, exact: true });
+  await adminInquiry.click();
+  const adminInquiryDetails = admin.getByRole("dialog", { name: "Inquiry details" });
+  const adminAssignee = adminInquiryDetails.getByRole("combobox", { name: "Assigned employee" });
+  const employeeOption = adminAssignee.getByRole("option", { name: "Browser Employee" });
+  const employeeValue = await employeeOption.getAttribute("value");
+  if (await adminAssignee.inputValue() !== employeeValue) {
+    await adminAssignee.selectOption(employeeValue!);
+    const save = adminInquiryDetails.getByRole("button", { name: "Save assignment" });
+    await expect(save).toBeEnabled();
+    await save.evaluate((button: HTMLButtonElement) => button.click());
+    await expect(admin.getByRole("row", { name: /Browser Fixture Sender.*Browser Employee/ })).toHaveCount(1);
+  }
+  await adminInquiryDetails.getByRole("button", { name: "Dismiss inquiry details" }).click();
   await admin.screenshot({ path: screenshots + "inquiries-desktop-en.png", fullPage: true, animations: "disabled" });
 
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await context.storageState() });
@@ -169,7 +213,7 @@ test("official Turnstile submission survives a lost response and can be managed 
   const employeeContext = await browser.newContext();
   const employee = await employeeContext.newPage();
   await signIn(employee, "employee");
-  await employee.getByRole("link", { name: "Inquiries", exact: true }).click();
+  await employee.getByRole("link", { name: "Open Inquiries", exact: true }).click();
   await expect(employee.getByRole("option", { name: "Trash", exact: true })).toHaveCount(0);
   await employee.getByRole("button", { name: persistedReference, exact: true }).click();
   const details = employee.getByRole("dialog", { name: "Inquiry details" });
@@ -179,9 +223,8 @@ test("official Turnstile submission survives a lost response and can be managed 
   await details.getByRole("combobox", { name: "Status" }).selectOption("in_progress");
   await details.getByRole("button", { name: "Save status" }).click();
   await expect(details.getByRole("button", { name: "Save status" })).toBeDisabled();
-  await details.getByRole("combobox", { name: "Assigned employee" }).selectOption({ label: "Browser Employee" });
-  await details.getByRole("button", { name: "Save assignment" }).click();
-  await expect(details.getByRole("button", { name: "Save assignment" })).toBeDisabled();
+  const assignee = details.getByRole("combobox", { name: "Assigned employee" });
+  await expect(assignee.locator("option:checked")).toHaveText("Browser Employee");
   await details.getByLabel("Note", { exact: true }).fill("Synthetic internal follow-up.");
   await details.getByRole("button", { name: "Add note" }).click();
   await expect(details.getByText("Synthetic internal follow-up.")).toBeVisible();
@@ -215,10 +258,9 @@ test("official Turnstile submission survives a lost response and can be managed 
 
 test("Careers persists a normalized UK number through Turnstile and shows it in Admin", async ({ page, context }) => {
   test.setTimeout(100_000);
-  const resume = process.env.FOODCOM_CAREERS_TEST_PDF;
-  test.skip(!resume, "The isolated backend suite provides the synthetic PDF.");
   await page.goto("/en/careers/", { waitUntil: "domcontentloaded" });
   const form = page.locator("[data-careers-form]");
+  await expect(form).toHaveAttribute("data-enhanced", "true");
   const submit = form.locator("[type=submit]");
   await expect(submit).toBeEnabled();
   await form.locator("#career-fullName").fill("International Phone Fixture");
@@ -229,7 +271,7 @@ test("Careers persists a normalized UK number through Turnstile and shows it in 
   await phone.getByRole("option", { name: "United Kingdom +44", exact: true }).click();
   await form.locator("#career-phone").fill("020 7946-0018");
   await form.locator("[name=consent]").check();
-  await form.locator("#career-resume").setInputFiles(resume!);
+  await form.locator("#career-resume").setInputFiles(syntheticPdf());
   const verification = page.waitForRequest((request) => request.url().endsWith("/api/careers/verify") && request.method() === "POST");
   const application = page.waitForResponse((response) => response.url().endsWith("/api/careers/apply") && response.request().method() === "POST");
   await submit.click();

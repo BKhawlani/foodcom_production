@@ -3,7 +3,6 @@ import type { CareersCopy } from "../i18n/careers.ts";
 import type { RegionOption } from "../i18n/region-options.ts";
 import type { ApplicationOutcome, RecruitmentReadiness, RecruitmentService, SubmissionPhase } from "../services/recruitment.ts";
 import { enhanceRegionField } from "./region-field.ts";
-import { enhanceInternationalPhone } from "./international-phone.ts";
 import { hasPdfSignature, resumeFileIssue } from "../services/resume-validation.ts";
 
 type FormMessages = Pick<CareersCopy, "choose" | "replace" | "required" | "invalidEmail" | "invalidPhone"
@@ -25,7 +24,16 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
   const fullName = input("fullName");
   const email = input("email");
   const phone = input("phone");
-  const phoneNumber = enhanceInternationalPhone(phone, 7);
+  let phoneNumber: { normalized: () => string | undefined } | undefined;
+  let phoneNumberLoad: Promise<void> | undefined;
+  const loadPhoneNumber = () => phoneNumberLoad ??= import("./international-phone.ts").then(({ enhanceInternationalPhone }) => {
+    phoneNumber = enhanceInternationalPhone(phone, 7);
+  }).catch((error: unknown) => { phoneNumberLoad = undefined; throw error; });
+  // Prime the picker on the first interaction anywhere in the form. The picker
+  // button is disabled until its module attaches, so waiting for input focus
+  // alone leaves that control unreachable to mouse and touch users.
+  form.addEventListener("focusin", () => { void loadPhoneNumber().catch(() => {}); }, { once: true });
+  phone.addEventListener("focus", () => { void loadPhoneNumber().catch(() => {}); }, { once: true });
   const phoneHelp = form.querySelector<HTMLElement>("#career-phone-help")!;
   const city = input("city");
   const preferred = input("preferredField");
@@ -144,7 +152,7 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
       if (email.validity.typeMismatch) return text.invalidEmail;
       if (service?.mode === "synthetic" && !email.value.trim().toLowerCase().endsWith("@example.test")) return text.invalidEmail;
     }
-    if (field === phone && !phoneNumber.normalized()) return text.invalidPhone;
+    if (field === phone && !phoneNumber?.normalized()) return text.invalidPhone;
     return "";
   }
   form.addEventListener("input", (event) => {
@@ -177,6 +185,11 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
     event.preventDefault();
     while (fileCheck) await fileCheck;
     if (!service || busy || accepted) return;
+    try { await loadPhoneNumber(); } catch {
+      availability.hidden = false;
+      availability.textContent = text.unavailable;
+      return;
+    }
     alert.hidden = true;
     const errors = requiredFields.map((field) => {
       const problem = message(field);
@@ -186,7 +199,7 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
     const invalidNationality = nationality.validate() ? undefined : nationality.input;
     const invalidCountry = country.validate() ? undefined : country.input;
     const invalid = [errors[0], invalidNationality, errors[1], errors[2], invalidCountry, ...errors.slice(3)].find(Boolean);
-    const internationalPhone = phoneNumber.normalized();
+    const internationalPhone = phoneNumber?.normalized();
     if (invalid) { focusField(invalid); return; }
     if (!file || !fileReady || !internationalPhone) return;
 
@@ -254,4 +267,5 @@ export function enhanceCareerApplication(form: HTMLFormElement, ready: Promise<R
     syncSubmit();
   });
   fieldset.disabled = false;
+  form.dataset.enhanced = "true";
 }

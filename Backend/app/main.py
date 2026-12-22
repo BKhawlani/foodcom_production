@@ -15,10 +15,14 @@ from starlette.requests import ClientDisconnect
 
 from app.compatibility import careers, dashboard
 from app.config import get_settings
-from app.core import DB, Problem
+from app.core import DB, Problem, origin_guard
 from app.database import session_factory
 from app.modules.identity import access, admin, ats_users
 from app.modules.inquiries import inbox, intake
+from app.modules.cms import api as cms
+from app.modules.cms import preview as cms_preview
+from app.modules.cms import publication as cms_publication
+from app.modules.cms import revision_deletion as cms_revision_deletion
 from app.modules.recruitment import manage
 
 log = logging.getLogger(__name__)
@@ -40,6 +44,7 @@ class Boundary:
         self.verify_slots = asyncio.Semaphore(config.careers_verify_slots)
         self.contact_slots = asyncio.Semaphore(4)
         self.permit_slots = asyncio.Semaphore(2)
+        self.cms_media_slots = asyncio.Semaphore(get_settings().cms_media_upload_slots)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -51,6 +56,7 @@ class Boundary:
         is_careers = path.startswith("/api/careers/")
         is_contact = path.startswith("/api/contact/")
         is_upload = path == "/api/careers/apply" and method == "POST"
+        is_cms_media_upload = path == "/api/admin/cms/media" and method == "POST"
         is_verify = path == "/api/careers/verify" and method == "POST"
         response_started = False
 
@@ -69,7 +75,34 @@ class Boundary:
             await send(message)
 
         try:
-            if is_upload:
+            if is_cms_media_upload:
+                config = get_settings()
+                origin_guard(request, config.dashboard_public_origin)
+                content_type = request.headers.get("content-type", "").lower()
+                if not content_type.startswith("multipart/form-data;") or "boundary=" not in content_type:
+                    raise Problem(415, "UNSUPPORTED_MEDIA_TYPE")
+                # Each of the optional desktop/mobile originals has its own file-size cap;
+                # include bounded multipart framing while keeping total request storage capped.
+                limit = min(config.cms_upload_max_bytes * 2 + 2 * 1024 * 1024,
+                            config.cms_media_temp_max_bytes)
+                self.check_body(request, limit, False)
+                if self.cms_media_slots.locked():
+                    raise Problem(503, "CMS_MEDIA_BUSY", {"Retry-After": "5"})
+                async with self.cms_media_slots:
+                    data = await self.read_body(request, limit, False, config.cms_media_processing_seconds + 15)
+                    sent = False
+
+                    async def replay():
+                        nonlocal sent
+                        if not sent:
+                            sent = True
+                            return {"type": "http.request", "body": data, "more_body": False}
+                        return await request.receive()
+
+                    await self.app(scope, replay, with_headers)
+            elif is_upload:
+                if "/api/admin/cms/previews/" in request.headers.get("referer", ""):
+                    raise Problem(403, "PREVIEW_SUBMISSIONS_DISABLED")
                 config, ip = careers.intake_origin(request)
                 token = request.headers.get("x-careers-permit", "")
                 if not re.fullmatch(careers.HEX_DIGEST, token):
@@ -96,6 +129,8 @@ class Boundary:
                 async with self.verify_slots:
                     await self.json_request(request, scope, with_headers, careers.VERIFY_BODY, True, seconds=4)
             elif is_contact and path == "/api/contact/submit" and method == "POST":
+                if "/api/admin/cms/previews/" in request.headers.get("referer", ""):
+                    raise Problem(403, "PREVIEW_SUBMISSIONS_DISABLED")
                 intake.contact_origin(request)
                 if self.contact_slots.locked():
                     raise Problem(503, "unavailable", {"Retry-After": "10"})
@@ -217,7 +252,8 @@ def create_app():
         return {"status": "ok", "database": "connected"}
 
     for router in (careers.router, dashboard.router, access.router, admin.router, ats_users.router, manage.router,
-                   intake.router, inbox.router):
+                   intake.router, inbox.router, cms.router, cms_preview.router, cms_publication.router,
+                   cms_revision_deletion.router):
         api.include_router(router)
     return api
 

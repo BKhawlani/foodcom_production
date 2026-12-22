@@ -7,6 +7,10 @@ import InternationalPhone from "../forms/InternationalPhone.astro";
 
 interface Props { locale: Locale; text: ContactCopy }
 const { locale, text } = Astro.props;
+const previewMode = import.meta.env.CMS_PREVIEW === true;
+const previewNotice = { ar: "هذه معاينة خاصة. إرسال الاستفسارات متوقف.", en: "Private preview: inquiry submissions are disabled.", tr: "Özel önizleme: iletişim gönderimleri devre dışıdır.", id: "Pratinjau privat: pengiriman pertanyaan dinonaktifkan." }[locale];
+const contactAction = previewMode && import.meta.env.CMS_PREVIEW_ID
+  ? `/api/admin/cms/previews/${encodeURIComponent(import.meta.env.CMS_PREVIEW_ID)}/submission-disabled/contact` : "/api/contact/submit";
 const fields = [
   { name: "full_name", label: text.fullName, type: "text", completion: "name", min: 2, max: 150 },
   { name: "company", label: text.company, type: "text", completion: "organization", max: 150 },
@@ -15,8 +19,10 @@ const fields = [
 ---
 
 <noscript><p>{text.noScript}</p></noscript>
+{previewMode && <p class="contact-hint" role="status">{previewNotice}</p>}
 <form class="careers-form contact-form" data-contact-form data-locale={locale}
-  method="post" action="/api/contact/submit" novalidate>
+  data-preview-disabled={previewMode ? "true" : undefined}
+  method="post" action={contactAction} novalidate>
   <fieldset class="careers-form__fields">
     {fields.map((field) => (
       <div class="careers-field">
@@ -60,7 +66,7 @@ const fields = [
 
   <div data-contact-challenge class="contact-challenge"></div>
   <div class="contact-form-actions">
-    <button class="careers-submit" type="submit">{text.submit}</button>
+    <button class="careers-submit" type="submit" disabled={previewMode}>{text.submit}</button>
     <p class="contact-live" role="status" aria-live="polite" data-contact-live data-sending={text.sending}></p>
   </div>
   <p role="alert" class="sr-only" data-contact-validation data-invalid={text.invalid}></p>
@@ -80,5 +86,7 @@ const fields = [
 </form>
 
 <script>
-  import "../../scripts/contact-form.ts";
+  if (document.querySelector<HTMLFormElement>("[data-contact-form]")?.dataset.previewDisabled !== "true") {
+    import("../../scripts/contact-form.ts");
+  }
 </script>

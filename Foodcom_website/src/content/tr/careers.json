@@ -68,6 +68,8 @@
   "department": "Departman",
   "location": "Konum",
   "employment": "Çalışma türü",
+  "viewDetails": "Detayları Görüntüle",
+  "closeDetails": "İş detaylarını kapat",
   "apply": "Bu pozisyona başvurun",
   "invalidConsent": "Devam etmek için işe alım verilerinin işlenmesine onay verin.",
   "maxSize": "Azami dosya boyutu"

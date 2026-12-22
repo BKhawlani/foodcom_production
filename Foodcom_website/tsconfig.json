@@ -1,7 +1,7 @@
 {
   "extends": "astro/tsconfigs/strictest",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "node_modules", ".npm-cache"],
+  "exclude": ["dist", "phase5-*", "node_modules", ".npm-cache"],
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "noEmit": true,

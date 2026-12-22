@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { backendMode } from '../data/http-dashboard'
 import { ErrorState } from '../shared/ui/feedback'
 import { useDemoSession } from './demo-session'
+import { cmsPermissionForPath } from '../features/portal/cms-content'
 
 export const contentPath = '/content'
 export const inquiriesPath = '/inquiries'
@@ -31,10 +32,11 @@ export function useInquiryTrashAccess() {
 
 export function useRouteAccess() {
   const can = usePermissions()
-  const { session } = useDemoSession()
-  return (path: string) => path === contentPath
-    ? backendMode && session?.roleIds?.includes('super-admin') === true
-    : (path === '/admin/roles' && can('admin.roles.read')) || can(...(routePermissions[path] ?? []))
+  return (path: string) => {
+    const cmsPermission = cmsPermissionForPath(path)
+    if (cmsPermission) return backendMode && can(cmsPermission)
+    return (path === '/admin/roles' && can('admin.roles.read')) || can(...(routePermissions[path] ?? []))
+  }
 }
 
 export function AccessDenied() {

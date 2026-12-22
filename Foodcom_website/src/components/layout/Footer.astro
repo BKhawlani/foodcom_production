@@ -6,6 +6,7 @@ import { footerNavigation } from "../../config/navigation.ts";
 import { serviceCatalog } from "../../config/services.ts";
 import { localePath, navigationPath, servicePath } from "../../i18n/routes.ts";
 import { translate } from "../../i18n/translations.ts";
+import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
@@ -13,19 +14,25 @@ interface Props {
 }
 
 const { locale, pagePath } = Astro.props;
-const name = translate(locale, company.nameKey);
+const footerCms = cmsSection<any>("footer.editorial", locale);
+const brandingCms = cmsSection<any>("site.branding", locale);
+const infoCms = cmsSection<any>("contact.information", locale);
+const name = brandingCms ? { text: cmsText(brandingCms.company_name, locale), lang: locale, dir: locale === "ar" ? "rtl" : "ltr" } : translate(locale, company.nameKey);
+const logoImage = brandingCms?.logo;
+const logo = brandingCms ? { ...company.logo, src: cmsImageUrl(logoImage.desktop ?? logoImage.mobile) } : company.logo;
 const quickLinks = translate(locale, "footerAbout");
 const services = translate(locale, "servicesLabel");
 const contact = translate(locale, "navContact");
 const { address } = company.contact;
-const addressText = address && translate(locale, address.label);
+const addressText = infoCms ? { text: cmsText(infoCms.address, locale), lang: locale, dir: locale === "ar" ? "rtl" : "ltr" } : address && translate(locale, address.label);
 const addressParts = addressText?.text.split(/(\{postalCode\})/);
-const sloganFirst = translate(locale, "footerSloganFirst");
-const sloganSecond = translate(locale, "footerSloganSecond");
-const photo = translate(locale, "footerMinaAlt");
-const ctaMessage = translate(locale, "footerCtaMessage");
-const ctaAction = translate(locale, "footerCtaAction");
-const copyright = translate(locale, "footerCopyright");
+const editorial = (value: unknown) => ({ text: cmsText(value, locale), lang: locale, dir: locale === "ar" ? "rtl" : "ltr" });
+const sloganFirst = footerCms ? editorial(footerCms.slogan_first) : translate(locale, "footerSloganFirst");
+const sloganSecond = footerCms ? editorial(footerCms.slogan_second) : translate(locale, "footerSloganSecond");
+const photo = footerCms ? editorial(footerCms.mina_image.alt) : translate(locale, "footerMinaAlt");
+const ctaMessage = footerCms ? editorial(footerCms.cta_message) : translate(locale, "footerCtaMessage");
+const ctaAction = footerCms ? editorial(footerCms.cta_action) : translate(locale, "footerCtaAction");
+const copyright = footerCms ? editorial(footerCms.copyright) : translate(locale, "footerCopyright");
 const privacy = translate(locale, "footerPrivacy");
 const copyrightParts = copyright.text.split(/(\{year\}|\{company\})/);
 const year = new Date().getUTCFullYear();
@@ -37,7 +44,10 @@ const { privacyPolicy } = company.legal;
     <div class="site-footer__editorial">
       <div class="site-footer__content">
         <div class="site-footer__brand">
-          <img class="site-footer__logo" {...company.logo} alt={locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin} loading="lazy" decoding="async" />
+          {brandingCms ? <picture class="site-footer__logo-picture">
+            {logoImage.mobile && <source media={cmsMediaQuery(logoImage.mobile_breakpoint, "(max-width: 47.99rem)")} srcset={cmsSrcset(logoImage.mobile) ?? cmsImageUrl(logoImage.mobile)} sizes={logoImage.mobile.sizes ?? undefined} />}
+            <img class="site-footer__logo" {...logo} srcset={cmsSrcset(logoImage.desktop) ?? undefined} sizes={logoImage.desktop?.sizes ?? undefined} alt={cmsText(logoImage.alt, locale)} loading="lazy" decoding="async" />
+          </picture> : <img class="site-footer__logo" {...logo} alt={locale === "ar" ? company.logoLabel.ar : company.logoLabel.latin} loading="lazy" decoding="async" />}
           <p class="site-footer__slogan">
             <span lang={sloganFirst.lang} dir={sloganFirst.dir}>{sloganFirst.text}</span>{" "}
             <span class="site-footer__slogan-accent" lang={sloganSecond.lang} dir={sloganSecond.dir}>{sloganSecond.text}</span>
@@ -86,9 +96,9 @@ const { privacyPolicy } = company.legal;
                   )}</span>
                 </p>
               )}
-              <a class="site-footer__contact-item" href={`mailto:${company.contact.email}`}>
+              <a class="site-footer__contact-item" href={`mailto:${infoCms?.email ?? company.contact.email}`}>
                 <Mail size={16} stroke-width={1.75} aria-hidden="true" />
-                <bdi dir="ltr">{company.contact.email}</bdi>
+                <bdi dir="ltr">{infoCms?.email ?? company.contact.email}</bdi>
               </a>
             </address>
           </div>
@@ -98,8 +108,8 @@ const { privacyPolicy } = company.legal;
 
       <div class="site-footer__feature">
         <picture>
-          <source media="(min-width: 48rem)" srcset="/images/footer/mina-desktop.webp" />
-          <img class="site-footer__photo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="960" height="631"
+          {footerCms ? footerCms.mina_image.desktop && <source media="(min-width: 48rem)" srcset={cmsSrcset(footerCms.mina_image.desktop) ?? cmsImageUrl(footerCms.mina_image.desktop)} sizes={footerCms.mina_image.desktop.sizes ?? undefined} /> : <source media="(min-width: 48rem)" srcset="/images/footer/mina-desktop.webp" />}
+          <img class="site-footer__photo" src={footerCms ? cmsImageUrl(footerCms.mina_image.mobile ?? footerCms.mina_image.desktop) : "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"} srcset={footerCms ? cmsSrcset(footerCms.mina_image.mobile ?? footerCms.mina_image.desktop) : undefined} sizes={footerCms?.mina_image.mobile?.sizes ?? undefined} width="960" height="631"
             alt={photo.text} lang={photo.lang} loading="lazy" decoding="async" />
         </picture>
         <a class="site-footer__cta" href={navigationPath(locale, "services")}>
@@ -174,6 +184,8 @@ const { privacyPolicy } = company.legal;
     max-inline-size: 100%;
     block-size: auto;
   }
+
+  .site-footer__logo-picture { display: block; }
 
   @media (forced-colors: active) {
     .site-footer__logo {

@@ -3,41 +3,48 @@ import type { Locale } from "../../config/locales.ts";
 import { homepageAnchors } from "../../config/navigation.ts";
 import { translate } from "../../i18n/translations.ts";
 import SectionHeading from "../ui/SectionHeading.astro";
+import { cmsSection, cmsLocalizedText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
 }
+type MessageKey = Parameters<typeof translate>[1];
 
 const { locale } = Astro.props;
-const eyebrow = translate(locale, "whyEyebrow");
-const heading = translate(locale, "whyHeading");
+const cms = cmsSection<any>("home.why_choose_us", locale);
+const editorial = (value: unknown) => cmsLocalizedText(value, locale);
+const eyebrow = cms ? editorial(cms.eyebrow) : translate(locale, "whyEyebrow");
+const heading = cms ? editorial(cms.heading) : translate(locale, "whyHeading");
 const advantages = [
   { image: "quality", key: "whyQuality", height: 480, mobileHeight: 213, focalPoint: "62% 55%" },
   { image: "global-cuisines", key: "whyCuisines", height: 540, mobileHeight: 240, focalPoint: "50% 55%" },
   { image: "modern-equipment", key: "whyEquipment", height: 471, mobileHeight: 209, focalPoint: "52% 48%" },
   { image: "seasonal-operations", key: "whySeasons", height: 480, mobileHeight: 213, focalPoint: "46% 57%" },
 ] as const;
+type AdvantageView = { image: any; key?: string; id?: string; title?: ReturnType<typeof translate>; description?: ReturnType<typeof translate>; height: number; mobileHeight: number; focalPoint: string };
+const itemsToRender: AdvantageView[] = cms ? cms.items.map((item: any) => ({ image: item.image, id: item.id, title: editorial(item.title), description: editorial(item.description), height: item.image.desktop?.height ?? 480, mobileHeight: item.image.mobile?.height ?? 213, focalPoint: item.image.desktop?.position ?? "center" })) : advantages as unknown as AdvantageView[];
 ---
 
 <section class="why-choose-us" id={homepageAnchors["why-choose-us"][locale]} aria-labelledby="why-choose-us-title">
   <div class="why-choose-us__layout">
     <SectionHeading id="why-choose-us-title" {eyebrow} {heading} />
     <ul class="why-choose-us__rows" role="list">
-      {advantages.map(({ image, key, height, mobileHeight, focalPoint }) => {
-        const title = translate(locale, `${key}Title`);
-        const description = translate(locale, `${key}Description`);
-        const descriptionParts = key === "whyQuality"
+      {itemsToRender.map((advantage) => {
+        const { image, key, height, mobileHeight, focalPoint } = advantage;
+        const title = cms ? advantage.title! : translate(locale, `${key}Title` as MessageKey);
+        const description = cms ? advantage.description! : translate(locale, `${key}Description` as MessageKey);
+        const descriptionParts: string[] = key === "whyQuality"
           ? description.text.split(/(HACCP|ISO 22000)/)
           : [description.text];
-        const alt = translate(locale, `${key}Alt`);
+        const alt = cms ? editorial(image.alt) : translate(locale, `${key}Alt` as MessageKey);
         const path = `/images/why-ikram/${image}`;
         return (
           <li class="why-choose-us__row" tabindex="0">
             <div class="why-choose-us__lead">
               <div class="why-choose-us__pair">
                 <picture class="why-choose-us__photo">
-                  <source media="(max-width: 63.99rem)" srcset={`${path}-mobile.webp`} width="320" height={mobileHeight} />
-                  <img src={`${path}-desktop.webp`} width="720" height={height} alt={alt.text} lang={alt.lang} style={{ objectPosition: focalPoint }} loading="lazy" decoding="async" />
+                  {(cms ? image.mobile : true) && <source media={cmsMediaQuery(image.mobile_breakpoint, "(max-width: 63.99rem)")} srcset={cms ? cmsSrcset(image.mobile) ?? cmsImageUrl(image.mobile) : `${path}-mobile.webp`} sizes={image?.mobile?.sizes ?? undefined} width="320" height={mobileHeight} />}
+                  <img src={cms ? cmsImageUrl(image.desktop ?? image.mobile) : `${path}-desktop.webp`} srcset={cms ? cmsSrcset(image.desktop) : undefined} sizes={image?.desktop?.sizes ?? undefined} width="720" height={height} alt={alt.text} lang={alt.lang} style={{ objectPosition: focalPoint }} loading="lazy" decoding="async" />
                 </picture>
                 <h3 lang={title.lang} dir={title.dir}>{title.text}</h3>
               </div>

@@ -1,9 +1,14 @@
-import { adminAr, adminEn } from './admin-messages'
+import { adminAr, adminArCmsEditor, adminEn, adminEnCmsEditor } from './admin-messages'
 import { inquiryAr, inquiryEn } from './inquiry-messages'
+import { cmsMediaAr, cmsMediaEn } from './cms-media-messages'
+import { cmsRevisionAr, cmsRevisionEn } from './cms-revision-messages'
 
 export const en = {
   ...adminEn,
+  ...adminEnCmsEditor,
   ...inquiryEn,
+  ...cmsMediaEn,
+  ...cmsRevisionEn,
   product: 'Applicant tracking system',
   navigation: 'Main navigation',
   workspace: 'Workspace',
@@ -317,7 +322,10 @@ export const en = {
 
 export const ar = {
   ...adminAr,
+  ...adminArCmsEditor,
   ...inquiryAr,
+  ...cmsMediaAr,
+  ...cmsRevisionAr,
   product: 'نظام تتبّع المتقدمين',
   navigation: 'التنقّل الرئيسي',
   workspace: 'مساحة العمل',

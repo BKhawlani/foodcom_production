@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local preview](http://127.0.0.1:4321/). The root redirects to Arabic `/ar/`. English, Turkish and Indonesian are available at `/en/`, `/tr/` and `/id/`.
+Open the [Astro development website](http://localhost:4321/). The CMS-published local website is at http://localhost:4340/. The root redirects to Arabic `/ar/`. English, Turkish and Indonesian are available at `/en/`, `/tr/` and `/id/`.
 
 ```sh
 npm run typecheck

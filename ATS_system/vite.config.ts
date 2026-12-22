@@ -24,6 +24,6 @@ export default defineConfig(({ mode, command }) => {
   }
   return {
     plugins: [react(), tailwindcss(), plugin],
-    test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts'] },
+    test: { include: ['src/**/*.test.{ts,tsx}', 'server/**/*.test.ts'] },
   }
 })

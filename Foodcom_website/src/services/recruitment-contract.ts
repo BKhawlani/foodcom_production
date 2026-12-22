@@ -1,5 +1,7 @@
-export const careersApi = "/api/careers/apply";
-export const careersVerifyApi = "/api/careers/verify";
+const previewSubmissionApi = import.meta.env.CMS_PREVIEW && import.meta.env.CMS_PREVIEW_ID
+  ? `/api/admin/cms/previews/${encodeURIComponent(import.meta.env.CMS_PREVIEW_ID)}/submission-disabled` : null;
+export const careersApi = previewSubmissionApi ? `${previewSubmissionApi}/careers` : "/api/careers/apply";
+export const careersVerifyApi = previewSubmissionApi ? `${previewSubmissionApi}/careers-verify` : "/api/careers/verify";
 export const careersConfigApi = "/api/careers/config";
 export const turnstileAction = "careers_apply";
 export const maxResumeBytes = 5_000_000;

@@ -10,6 +10,10 @@ import InternationalPhone from "../forms/InternationalPhone.astro";
 
 interface Props { locale: Locale; text: CareersCopy }
 const { locale, text } = Astro.props;
+const previewMode = import.meta.env.CMS_PREVIEW === true;
+const previewAction = previewMode && import.meta.env.CMS_PREVIEW_ID
+  ? `/api/admin/cms/previews/${encodeURIComponent(import.meta.env.CMS_PREVIEW_ID)}/submission-disabled/careers` : undefined;
+const previewNotice = { ar: "هذه معاينة خاصة. إرسال طلبات التوظيف متوقف.", en: "Private preview: job applications are disabled.", tr: "Özel önizleme: iş başvuruları devre dışıdır.", id: "Pratinjau privat: lamaran kerja dinonaktifkan." }[locale];
 const fields = [
   { name: "fullName", label: text.name, type: "text", autocomplete: "name", maxlength: 120 },
   { name: "email", label: text.email, type: "email", autocomplete: "email", maxlength: 254, dir: "ltr" },
@@ -30,8 +34,9 @@ const formatSize = new Intl.NumberFormat(locale, { style: "unit", unit: "megabyt
 const formatPages = new Intl.NumberFormat(locale);
 ---
 
-<form class="careers-form" method="post" enctype="multipart/form-data" novalidate aria-labelledby="application-title"
-  data-careers-form data-locale={locale} data-messages={JSON.stringify(messages)}
+{previewMode && <p class="cms-preview-notice" role="status">{previewNotice}</p>}
+<form class="careers-form" method="post" action={previewAction} enctype="multipart/form-data" novalidate aria-labelledby="application-title"
+  data-careers-form data-preview-disabled={previewMode ? "true" : undefined} data-locale={locale} data-messages={JSON.stringify(messages)}
   data-region-options={JSON.stringify(localizedRegionOptions(locale))}>
   <p class="careers-availability" id="careers-availability" data-careers-availability role="status">{text.unavailable}</p>
   <fieldset disabled class="careers-form__fields">
@@ -130,5 +135,25 @@ const formatPages = new Intl.NumberFormat(locale);
   import { enhanceCareerApplication } from "../../scripts/careers-form.ts";
   const form = document.querySelector<HTMLFormElement>("[data-careers-form]");
   const challenge = form?.querySelector<HTMLElement>("[data-careers-challenge]");
-  if (form && challenge) enhanceCareerApplication(form, getRecruitmentService(challenge));
+  if (form && challenge && form.dataset.previewDisabled !== "true") enhanceCareerApplication(form, getRecruitmentService(challenge));
 </script>
+
+<style>
+  .cms-preview-notice {
+    position: fixed;
+    inset-block-end: 16px;
+    inset-inline-start: 16px;
+    z-index: 1000;
+    margin: 0;
+    padding: 10px 16px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+    background: #1f2937;
+    color: #ffffff;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+    pointer-events: none;
+  }
+</style>

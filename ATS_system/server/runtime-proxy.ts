@@ -6,7 +6,7 @@ import { resumePreviewMediaType } from '../src/data/resume-preview'
 
 const prefixes = /^\/api\/(?:dashboard|admin|account|v1)(?:\/|$)/
 const inlineResumePath = /^\/api\/dashboard\/resumes\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/content\?disposition=inline$/
-const forwarded = ['accept', 'origin', 'cookie', 'x-csrf-token', 'content-length', 'content-type', 'range', 'sec-fetch-site'] as const
+const forwarded = ['accept', 'origin', 'cookie', 'x-csrf-token', 'content-length', 'content-type', 'range', 'sec-fetch-site', 'referer'] as const
 
 export function runtimeBackend(value: string | undefined, local: boolean) {
   const endpoint = URL.parse(value ?? (local ? 'http://localhost:8000' : ''))
@@ -62,7 +62,8 @@ export function proxyDashboard(request: IncomingMessage, response: ServerRespons
     incoming.on('error', () => response.destroy())
     incoming.pipe(response)
   })
-  upstream.setTimeout(30_000, () => upstream.destroy())
+  const imageProcessing = request.method === 'POST' && /^\/api\/admin\/cms\/media(?:\/[^/]+\/variants\/regenerate)?$/.test(path)
+  upstream.setTimeout(imageProcessing ? 95_000 : 30_000, () => upstream.destroy())
   upstream.on('error', () => {
     if (response.headersSent) response.destroy()
     else proxyError(response, 502, 'UPSTREAM_UNAVAILABLE')

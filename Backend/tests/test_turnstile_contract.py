@@ -35,7 +35,7 @@ def test_staging_and_production_reject_synthetic_intake():
     for environment in ("staging", "production"):
         fields = dict(app_env=environment, database_url="postgresql+psycopg://unused@127.0.0.1/fixture",
                       dashboard_public_origin="https://ats.example", careers_allowed_origin="https://careers.example",
-                      turnstile_site_key="1x" + "0" * 20 + "AA")
+                      turnstile_site_key="1x" + "0" * 20 + "AA", contact_mode="off")
         try:
             Settings(_env_file=None, careers_mode="synthetic", **fields)
         except ValidationError as error:

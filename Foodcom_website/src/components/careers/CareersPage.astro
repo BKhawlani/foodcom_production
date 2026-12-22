@@ -6,10 +6,13 @@ import Header from "../layout/Header.astro";
 import JobOpenings from "./JobOpenings.astro";
 import ApplicationForm from "./ApplicationForm.astro";
 import "../../styles/careers.css";
+import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
-const text = careersCopy[locale];
+const cms = cmsSection<any>("careers.editorial", locale);
+const hero = cmsSection<any>("careers.hero", locale);
+const text = cms ? { ...careersCopy[locale], hero: cmsText(cms.hero_heading, locale), intro: cmsText(cms.hero_intro, locale), life: cmsText(cms.workplace_heading, locale), lifeFirst: cmsText(cms.workplace_paragraphs[0], locale), lifeSecond: cmsText(cms.workplace_paragraphs[1] ?? cms.workplace_paragraphs[0], locale), openings: cmsText(cms.openings_heading, locale), openingsIntro: cmsText(cms.openings_intro, locale), application: cmsText(cms.application_heading, locale), applicationIntro: cmsText(cms.application_intro, locale) } : careersCopy[locale];
 ---
 
 <main id="main-content" class="careers" tabindex="-1">
@@ -17,8 +20,8 @@ const text = careersCopy[locale];
     <Header {locale} pagePath="/careers/" variant="original" />
     <section class="careers-hero" id="home-main-start" tabindex="-1" aria-labelledby="careers-title" data-home-hero>
       <picture>
-        <source media="(max-width: 47.99rem)" {...careerHero.mobile} />
-        <img {...careerHero.desktop} alt="" fetchpriority="high" />
+        {(hero?.mobile || !cms) && <source media={cmsMediaQuery(hero?.mobile_breakpoint, "(max-width: 47.99rem)")} srcset={hero ? cmsSrcset(hero.mobile) ?? cmsImageUrl(hero.mobile) : careerHero.mobile.srcset} sizes={hero?.mobile?.sizes ?? careerHero.mobile.sizes} />}
+        <img src={hero ? cmsImageUrl(hero.desktop ?? hero.mobile) : careerHero.desktop.src} srcset={hero ? cmsSrcset(hero.desktop) : careerHero.desktop.srcset} sizes={hero?.desktop?.sizes ?? careerHero.desktop.sizes} width={hero?.desktop?.width ?? careerHero.desktop.width} height={hero?.desktop?.height ?? careerHero.desktop.height} alt={hero ? cmsText(hero.alt, locale) : ""} fetchpriority="high" />
       </picture>
       <div class="careers-wrap careers-hero__content">
         <h1 id="careers-title">{text.hero}</h1>

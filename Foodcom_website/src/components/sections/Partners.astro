@@ -4,18 +4,21 @@ import { homepageAnchors } from "../../config/navigation.ts";
 import partnerData from "../../content/partners.json" with { type: "json" };
 import { translate } from "../../i18n/translations.ts";
 import SectionHeading from "../ui/SectionHeading.astro";
+import { cmsSection, cmsText, cmsLocalizedText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
-const eyebrow = translate(locale, "partnersEyebrow");
-const heading = translate(locale, "partnersHeading");
-const description = translate(locale, "partnersDescription");
+const cms = cmsSection<any>("home.partners", locale);
+const editorial = (value: unknown) => cmsLocalizedText(value, locale);
+const eyebrow = cms ? editorial(cms.eyebrow) : translate(locale, "partnersEyebrow");
+const heading = cms ? editorial(cms.heading) : translate(locale, "partnersHeading");
+const description = cms ? editorial(cms.description) : translate(locale, "partnersDescription");
 const pause = translate(locale, "partnersPause");
 const resume = translate(locale, "partnersResume");
-const partners = partnerData.filter(({ enabled }) => enabled).sort((a, b) => a.order - b.order);
+const partners = cms ? cms.items.filter((item: any) => item.enabled).sort((a: any, b: any) => a.order - b.order).map((item: any) => ({ name: item.name, logo: cmsImageUrl(item.image.desktop ?? item.image.mobile), srcset: cmsSrcset(item.image.desktop), mobile: item.image.mobile, mobileBreakpoint: item.image.mobile_breakpoint, mobileSrcset: cmsSrcset(item.image.mobile), alt: cmsText(item.image.alt, locale) })) : partnerData.filter(({ enabled }) => enabled).sort((a, b) => a.order - b.order);
 ---
 
 {partners.length > 0 && (
@@ -27,8 +30,11 @@ const partners = partnerData.filter(({ enabled }) => enabled).sort((a, b) => a.o
       </div>
       <div class="partners__viewport" id="partners-logos" data-partners-viewport role="group" aria-labelledby="partners-title" tabindex="0">
         <ul class="partners__list" data-partners-list role="list">
-          {partners.map(({ logo, name }) => (
-            <li><img src={logo} alt={name} loading="lazy" decoding="async" draggable="false" /></li>
+          {partners.map(({ logo, name, alt, srcset, mobile, mobileBreakpoint, mobileSrcset }: any) => (
+            <li><picture>
+              {cms && mobile && <source media={cmsMediaQuery(mobileBreakpoint, "(max-width: 47.99rem)")} srcset={mobileSrcset ?? cmsImageUrl(mobile)} sizes={mobile.sizes ?? undefined} />}
+              <img src={logo} srcset={cms ? srcset : undefined} sizes="(max-width: 48rem) 7.5rem, 11rem" alt={cms ? alt : name} loading="lazy" decoding="async" draggable="false" />
+            </picture></li>
           ))}
         </ul>
       </div>
@@ -110,6 +116,8 @@ const partners = partnerData.filter(({ enabled }) => enabled).sort((a, b) => a.o
     block-size: var(--logo-height);
     object-fit: contain;
   }
+
+  picture { display: block; }
 
   .partners__motion {
     position: absolute;

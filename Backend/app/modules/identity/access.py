@@ -33,6 +33,10 @@ CATALOG = {
     "admin.users.read", "admin.users.create", "admin.users.update", "admin.users.disable",
     "admin.roles.read", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read", "admin.settings.manage",
     "inquiries.read", "inquiries.manage", "inquiries.delete", "inquiries.purge",
+    "cms.content.read", "cms.drafts.edit", "cms.revisions.read", "cms.revisions.restore", "cms.revisions.delete",
+    "cms.content.publish", "cms.releases.rollback", "cms.media.read", "cms.media.preview", "cms.media.upload",
+    "cms.media.variants.generate",
+    "cms.preview.create",
 }
 VIEWER = {"ats.candidates.read", "ats.applications.read", "ats.jobs.read",
           "ats.resumes.view", "ats.ai.read", "ats.reports.read"}

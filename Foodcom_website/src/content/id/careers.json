@@ -68,6 +68,8 @@
   "department": "Departemen",
   "location": "Lokasi",
   "employment": "Jenis pekerjaan",
+  "viewDetails": "Lihat Detail",
+  "closeDetails": "Tutup detail pekerjaan",
   "apply": "Lamar posisi ini",
   "invalidConsent": "Setujui pemrosesan data rekrutmen untuk melanjutkan.",
   "maxSize": "Ukuran maksimum berkas"

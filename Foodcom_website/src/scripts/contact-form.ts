@@ -5,6 +5,9 @@ import { enhanceInternationalPhone } from "./international-phone.ts";
 type ErrorCopy = "invalid" | "rateLimit" | "verification" | "unavailable" | "conflict";
 const length = (value: string) => Array.from(value).length;
 const form = document.querySelector<HTMLFormElement>("[data-contact-form]");
+const contactSubmitApi = import.meta.env.CMS_PREVIEW && import.meta.env.CMS_PREVIEW_ID
+  ? `/api/admin/cms/previews/${encodeURIComponent(import.meta.env.CMS_PREVIEW_ID)}/submission-disabled/contact`
+  : "/api/contact/submit";
 
 if (form) initialize(form);
 
@@ -118,7 +121,7 @@ function initialize(form: HTMLFormElement) {
       }
       const fingerprint = JSON.stringify(payload);
       if (attempt?.fingerprint !== fingerprint) attempt = { fingerprint, key: crypto.randomUUID() };
-      const result = await fetch("/api/contact/submit", {
+      const result = await fetch(contactSubmitApi, {
         method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...payload, turnstile_token: token, idempotency_key: attempt.key }),
         signal: AbortSignal.timeout(20000),
@@ -151,4 +154,5 @@ function initialize(form: HTMLFormElement) {
       (focus ?? button).focus({ preventScroll: !focus });
     }
   });
+  form.dataset.enhanced = "true";
 }

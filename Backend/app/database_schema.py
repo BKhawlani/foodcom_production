@@ -1,6 +1,6 @@
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Column, Computed, Date, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, Integer, MetaData, String, Table, Text, UniqueConstraint, func, text,
+    Index, Integer, MetaData, Numeric, SmallInteger, String, Table, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
@@ -175,6 +175,163 @@ audit_logs = table("audit_logs", identifier(), ref("actor_id", "users.id", optio
                    Column("details", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
                    instant("created_at", True, True))
 settings = table("settings", identifier(), Column("value", JSONB, nullable=False), *history())
+
+# CMS content is one site-wide snapshot document so the future publisher can atomically switch
+# every editable section and locale by updating one published revision pointer.
+cms_content = table(
+    "cms_content", Column("content_key", String(100), primary_key=True),
+    Column("schema_version", SmallInteger, nullable=False),
+    string("draft_revision_id", 128), string("published_revision_id", 128),
+    Column("lock_version", BigInteger, nullable=False, server_default=text("1")),
+    ref("created_by", "users.id", optional=True), ref("updated_by", "users.id", optional=True), *history(),
+    CheckConstraint("schema_version > 0", name="cms_content_schema_version"),
+    CheckConstraint("lock_version > 0", name="cms_content_lock_version"),
+)
+cms_revisions = table(
+    "cms_revisions", identifier(),
+    Column("content_key", String(100), ForeignKey("cms_content.content_key", ondelete="RESTRICT"), nullable=False),
+    Column("revision_number", BigInteger, nullable=False),
+    Column("snapshot", JSONB, nullable=False), string("source", 32, required=True),
+    ref("created_by", "users.id", optional=True), instant("created_at", True, True),
+    UniqueConstraint("content_key", "revision_number", name="uq_cms_revisions_content_number"),
+    UniqueConstraint("content_key", "id", name="uq_cms_revisions_content_id"),
+    CheckConstraint("revision_number > 0", name="cms_revision_positive_number"),
+    CheckConstraint("jsonb_typeof(snapshot) = 'object'", name="cms_revision_snapshot_object"),
+    CheckConstraint("source IN ('initial-import', 'editor', 'restore')", name="cms_revision_source"),
+)
+cms_content.append_constraint(ForeignKeyConstraint(
+    ["content_key", "draft_revision_id"], ["cms_revisions.content_key", "cms_revisions.id"],
+    name="fk_cms_content_draft_revision", ondelete="RESTRICT", deferrable=True, initially="DEFERRED",
+))
+cms_content.append_constraint(ForeignKeyConstraint(
+    ["content_key", "published_revision_id"], ["cms_revisions.content_key", "cms_revisions.id"],
+    name="fk_cms_content_published_revision", ondelete="RESTRICT", deferrable=True, initially="DEFERRED",
+))
+cms_media = table(
+    "cms_media", identifier(), string("source_path", 1024, required=True, unique=True),
+    string("storage_kind", 24, required=True), string("storage_key", 512, unique=True),
+    string("mime_type", 100, required=True), Column("byte_size", BigInteger, nullable=False),
+    string("sha256", 64, required=True), Column("width", Integer), Column("height", Integer),
+    string("original_filename", 255), string("category", 80), string("asset_role", 16, required=True,
+        server_default="legacy"), string("availability_status", 16, required=True, server_default="available"),
+    ref("created_by", "users.id", optional=True), *history(),
+    CheckConstraint("storage_kind IN ('legacy_public', 'public_volume', 'private_source')", name="cms_media_storage_kind"),
+    CheckConstraint("source_path LIKE '/images/%' AND source_path !~ '(^|/)\\.\\.(/|$)'", name="cms_media_public_path"),
+    CheckConstraint("byte_size >= 0", name="cms_media_byte_size"),
+    CheckConstraint("sha256 ~ '^[a-f0-9]{64}$'", name="cms_media_sha256"),
+    CheckConstraint("(storage_kind = 'legacy_public' AND storage_key IS NULL) OR "
+                    "(storage_kind IN ('public_volume', 'private_source') AND storage_key IS NOT NULL)",
+                    name="cms_media_storage_key"),
+    CheckConstraint("asset_role IN ('legacy', 'source', 'variant')", name="cms_media_asset_role"),
+    CheckConstraint("availability_status IN ('staged', 'available', 'failed')", name="cms_media_availability"),
+    CheckConstraint("(width IS NULL OR width > 0) AND (height IS NULL OR height > 0)", name="cms_media_dimensions"),
+)
+cms_media_variants = table(
+    "cms_media_variants", identifier(),
+    ref("source_media_id", "cms_media.id"), ref("variant_media_id", "cms_media.id"),
+    ref("mobile_source_media_id", "cms_media.id", optional=True),
+    string("variant_type", 16, required=True), Column("target_width", Integer, nullable=False),
+    Column("variant_width", Integer, nullable=False),
+    string("processing_profile", 64, required=True),
+    Column("profile_version", SmallInteger, nullable=False), string("fingerprint", 64, required=True),
+    Column("focal_x", Numeric(5, 4), nullable=False, server_default=text("0.5")),
+    Column("focal_y", Numeric(5, 4), nullable=False, server_default=text("0.5")),
+    Column("crop_parameters", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    ref("created_by", "users.id", optional=True), instant("created_at", True, True),
+    UniqueConstraint("source_media_id", "fingerprint", "variant_type", "target_width",
+                     name="uq_cms_media_variant_identity"),
+    CheckConstraint("variant_type IN ('desktop', 'tablet', 'mobile', 'thumbnail')", name="cms_variant_type"),
+    CheckConstraint("variant_width > 0", name="cms_variant_width"),
+    CheckConstraint("target_width > 0", name="cms_variant_target_width"),
+    CheckConstraint("profile_version > 0", name="cms_variant_profile_version"),
+    CheckConstraint("fingerprint ~ '^[a-f0-9]{64}$'", name="cms_variant_fingerprint"),
+    CheckConstraint("focal_x >= 0 AND focal_x <= 1 AND focal_y >= 0 AND focal_y <= 1", name="cms_variant_focal_point"),
+    CheckConstraint("jsonb_typeof(crop_parameters) = 'object'", name="cms_variant_crop_object"),
+)
+cms_revision_media = table(
+    "cms_revision_media",
+    Column("content_key", String(100), primary_key=True),
+    Column("revision_id", String(128), primary_key=True),
+    Column("field_path", String(512), primary_key=True),
+    Column("media_id", String(128), ForeignKey("cms_media.id", ondelete="RESTRICT"), nullable=False),
+    ForeignKeyConstraint(["content_key", "revision_id"], ["cms_revisions.content_key", "cms_revisions.id"],
+                         name="fk_cms_revision_media_revision", ondelete="RESTRICT"),
+)
+Index("ix_cms_revisions_created", cms_revisions.c.content_key, cms_revisions.c.created_at.desc(), cms_revisions.c.id)
+Index("ix_cms_revision_media_media", cms_revision_media.c.media_id)
+cms_preview_jobs = table(
+    "cms_preview_jobs", identifier(), ref("revision_id", "cms_revisions.id"),
+    ref("requested_by", "users.id"), string("status", 16, required=True),
+    string("fingerprint", 128, required=True), string("output_key", 80, unique=True),
+    string("error_code", 64), Column("attempts", Integer, nullable=False, server_default="0"),
+    instant("lease_until"), instant("created_at", True, True), instant("updated_at", True, True),
+    instant("completed_at"), instant("expires_at"),
+    CheckConstraint("status IN ('queued','exporting','building','validating','ready','failed','expired')",
+                    name="cms_preview_status"),
+)
+cms_publication_jobs = table(
+    "cms_publication_jobs", identifier(), ref("revision_id", "cms_revisions.id"),
+    ref("requested_by", "users.id"), string("status", 16, required=True),
+    string("fingerprint", 128, required=True), string("release_id", 128, unique=True),
+    string("error_code", 64), Column("attempts", Integer, nullable=False, server_default="0"),
+    instant("lease_until"), instant("created_at", True, True), instant("updated_at", True, True),
+    instant("completed_at"), instant("activated_at"),
+    Column("release_available", Boolean, nullable=False, server_default=text("true")),
+    CheckConstraint("status IN ('queued','exporting','building','validating','activating','published','failed')",
+                    name="cms_publication_status"),
+)
+cms_release_rollback_jobs = table(
+    "cms_release_rollback_jobs", identifier(), ref("publication_id", "cms_publication_jobs.id"),
+    ref("revision_id", "cms_revisions.id"), ref("requested_by", "users.id"),
+    string("status", 16, required=True), string("error_code", 64),
+    Column("attempts", Integer, nullable=False, server_default="0"), instant("lease_until"),
+    instant("created_at", True, True), instant("updated_at", True, True), instant("completed_at"),
+    CheckConstraint("status IN ('queued','activating','completed','failed')", name="cms_rollback_status"),
+)
+cms_cache_purge_jobs = table(
+    "cms_cache_purge_jobs", identifier(), string("operation_id", 128, required=True),
+    string("operation_type", 24, required=True), Column("urls", JSONB, nullable=False),
+    string("status", 16, required=True), Column("attempts", Integer, nullable=False, server_default="0"),
+    instant("next_attempt_at"), instant("lease_until"), string("error_code", 64),
+    instant("created_at", True, True), instant("updated_at", True, True), instant("completed_at"),
+    CheckConstraint("operation_type IN ('publication','rollback')", name="cms_cache_purge_operation_type"),
+    CheckConstraint("status IN ('queued','purging','completed','failed','disabled')", name="cms_cache_purge_status"),
+)
+cms_revision_deletion_jobs = table(
+    "cms_revision_deletion_jobs", identifier(), string("revision_id", 128, required=True),
+    string("content_key", 100, required=True), Column("revision_number", BigInteger, nullable=False),
+    ref("requested_by", "users.id"), string("request_id", 128, required=True),
+    string("status", 16, required=True), string("error_code", 64),
+    Column("attempts", Integer, nullable=False, server_default="0"), instant("lease_until"),
+    Column("deleted_previews", Integer, nullable=False, server_default="0"),
+    Column("deleted_releases", Integer, nullable=False, server_default="0"),
+    *history(), instant("completed_at"),
+    CheckConstraint("status IN ('queued','cleaning','deleting','completed','failed')", name="cms_revision_deletion_status"),
+    CheckConstraint("revision_number > 0", name="cms_revision_deletion_number"),
+    ForeignKeyConstraint(["content_key"], ["cms_content.content_key"], ondelete="RESTRICT"),
+)
+Index("ix_cms_revision_deletion_queue", cms_revision_deletion_jobs.c.created_at, cms_revision_deletion_jobs.c.id,
+      postgresql_where=cms_revision_deletion_jobs.c.status.in_(["queued", "cleaning", "deleting"]))
+Index("uq_cms_revision_deletion_active", cms_revision_deletion_jobs.c.revision_id, unique=True,
+      postgresql_where=cms_revision_deletion_jobs.c.status.in_(["queued", "cleaning", "deleting"]))
+Index("ix_cms_preview_queue", cms_preview_jobs.c.created_at, cms_preview_jobs.c.id,
+      postgresql_where=cms_preview_jobs.c.status == "queued")
+Index("uq_cms_preview_active_fingerprint", cms_preview_jobs.c.fingerprint, unique=True,
+      postgresql_where=cms_preview_jobs.c.status.in_(["queued", "exporting", "building", "validating"]))
+Index("uq_cms_publication_single_active", text("(1)"), unique=True,
+      postgresql_where=cms_publication_jobs.c.status.in_(
+          ["queued", "exporting", "building", "validating", "activating"]))
+Index("ix_cms_publication_queue", cms_publication_jobs.c.created_at, cms_publication_jobs.c.id,
+      postgresql_where=cms_publication_jobs.c.status == "queued")
+Index("uq_cms_rollback_single_active", text("(1)"), unique=True,
+      postgresql_where=cms_release_rollback_jobs.c.status.in_(["queued", "activating"]))
+Index("uq_cms_cache_purge_operation", cms_cache_purge_jobs.c.operation_type,
+      cms_cache_purge_jobs.c.operation_id, unique=True)
+Index("ix_cms_cache_purge_queue", cms_cache_purge_jobs.c.next_attempt_at, cms_cache_purge_jobs.c.created_at,
+      postgresql_where=cms_cache_purge_jobs.c.status.in_(["queued", "purging"]))
+Index("ix_cms_media_category", cms_media.c.category, cms_media.c.created_at.desc())
+Index("ix_cms_media_variant_source", cms_media_variants.c.source_media_id, cms_media_variants.c.created_at.desc())
+Index("ix_cms_media_sha_category", cms_media.c.sha256, cms_media.c.category)
 
 Index("ix_app_candidate_date", applications.c.candidate_id, applications.c.submitted_at.desc(), applications.c.id)
 Index("ix_app_date", applications.c.submitted_at.desc(), applications.c.id)
