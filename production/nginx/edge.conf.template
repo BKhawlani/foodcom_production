@@ -220,7 +220,7 @@ server {
         proxy_pass http://foodcom_api;
     }
 
-       location = /api/admin/cms/media {
+    location = /api/admin/cms/media {
         client_max_body_size 20m;
         include /etc/nginx/foodcom/api-proxy.conf;
         proxy_pass http://foodcom_api;
