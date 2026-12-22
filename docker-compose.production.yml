@@ -226,6 +226,8 @@ services:
     environment:
       APP_ENV: production
       DATABASE_URL: ${CMS_WORKER_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL in .env.production}}
+      DASHBOARD_PUBLIC_ORIGIN: https://${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
+      CAREERS_ALLOWED_ORIGIN: https://${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
       CMS_MEDIA_ROOT: /data/cms-media
       CMS_PREVIEW_ROOT: /data/cms-previews
       CMS_WEBSITE_DIST_ROOT: /data/website-dist
