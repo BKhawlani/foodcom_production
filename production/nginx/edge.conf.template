@@ -223,6 +223,10 @@ server {
     location ~ ^/api/(dashboard|admin|account|v1)/ {
         include /etc/nginx/foodcom/api-proxy.conf;
         proxy_pass http://foodcom_api;
+        client_max_body_size 20m;
+        include /etc/nginx/foodcom/api-proxy.conf;
+        proxy_pass http://foodcom_api;
+
     }
 
     location = /api { return 404; }
