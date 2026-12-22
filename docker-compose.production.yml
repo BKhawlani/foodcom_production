@@ -97,7 +97,6 @@ services:
       api_proxy:
         ipv4_address: ${NGINX_PROXY_IP:-172.30.240.2}
     depends_on:
-      website: { condition: service_healthy }
       admin: { condition: service_healthy }
       api: { condition: service_healthy }
     healthcheck:
@@ -112,6 +111,7 @@ services:
     logging: *logging
 
   website:
+    profiles: [legacy]
     <<: *static
     build: ./Foodcom_website
 

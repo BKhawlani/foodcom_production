@@ -10,12 +10,6 @@ map $uri $foodcom_api_cache {
     ~^/api(?:/|$) "private, no-store";
 }
 
-upstream foodcom_website {
-    zone foodcom_website 64k;
-    server website:8080 resolve;
-    keepalive 8;
-}
-
 upstream foodcom_admin {
     zone foodcom_admin 64k;
     server admin:8080 resolve;
@@ -167,13 +161,13 @@ server {
     location / {
         root /var/www/website-dist/current/site;
         open_file_cache off;
-        try_files $uri $uri/ $uri.html @legacy_website;
+        try_files $uri $uri/ $uri.html =404;
     }
 
     location ~* \.html$ {
         root /var/www/website-dist/current/site;
         add_header Cache-Control "public, max-age=0, must-revalidate" always;
-        try_files $uri @legacy_website;
+        try_files $uri =404;
     }
 
     # CMS variants use unique UUID paths. Their bytes never change at a URL.
@@ -184,15 +178,6 @@ server {
         try_files $uri =404;
     }
 
-    # Until the first validated CMS release is activated, serve the existing
-    # website container. This also provides a safe fallback if `current` is absent.
-    location @legacy_website {
-        include /etc/nginx/foodcom/upstream-security-headers.conf;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_pass http://foodcom_website;
-    }
 }
 
 server {
