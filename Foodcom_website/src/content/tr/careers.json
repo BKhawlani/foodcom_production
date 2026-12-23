@@ -41,7 +41,7 @@
   "oneFile": "Tek bir dosya seçin.",
   "invalidType": "Bir PDF dosyası seçin.",
   "invalidSize": "Boş olmayan ve en fazla 5 MB boyutunda bir PDF seçin.",
-  "invalidPdf": "PDF okunamadı. Geçerli ve parola koruması olmayan bir PDF seçin.",
+  "invalidPdf": "PDF güvenli biçimde okunamadı. Geçerli, şifrelenmemiş ve desteklenmeyen ek dosya veya eylem içermeyen bir PDF seçin.",
   "tooManyPages": "En fazla beş sayfalık bir PDF seçin.",
   "pageImagesTooLarge": "Sayfa görüntüleri 10 MB sınırını aşıyor. Daha küçük bir PDF seçin.",
   "preparing": "PDF hazırlanıyor…",

@@ -141,6 +141,9 @@ class Boundary:
             else:
                 await self.app(scope, receive, with_headers)
         except Problem as error:
+            if is_upload:
+                log.warning("careers_apply_rejected request_id=%s stage=request_boundary reason=%s status=%d",
+                            request_id, error.code, error.status)
             if response_started:
                 raise
             await error_response(path, request_id, error.status, error.code, error.headers)(scope, receive, with_headers)
@@ -217,6 +220,10 @@ def create_app():
     async def invalid(request: Request, error: RequestValidationError):
         path = request.url.path
         if path == "/api/careers/apply":
+            fields = sorted({".".join(str(part) for part in item["loc"][1:]) for item in error.errors()})
+            error_types = sorted({item["type"] for item in error.errors()})
+            log.warning("careers_apply_rejected request_id=%s stage=request_schema reason=validation_error fields=%s types=%s",
+                        request.state.request_id, fields, error_types)
             status, code = 422, "invalid_application"
         elif path == "/api/contact/submit":
             allowed = set(intake.ContactSubmission.model_fields) - {"turnstile_token", "idempotency_key", "notice_version", "language"}

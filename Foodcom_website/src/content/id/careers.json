@@ -41,7 +41,7 @@
   "oneFile": "Pilih satu berkas.",
   "invalidType": "Pilih berkas PDF.",
   "invalidSize": "Pilih PDF yang tidak kosong dengan ukuran maksimal 5 MB.",
-  "invalidPdf": "PDF tidak dapat dibaca. Pilih PDF yang valid dan tidak dilindungi kata sandi.",
+  "invalidPdf": "PDF tidak dapat dibaca dengan aman. Pilih PDF valid yang tidak terenkripsi dan tidak berisi lampiran atau tindakan yang tidak didukung.",
   "tooManyPages": "Pilih PDF dengan maksimal lima halaman.",
   "pageImagesTooLarge": "Gambar halaman melebihi 10 MB. Pilih PDF yang lebih kecil.",
   "preparing": "Menyiapkan PDF…",

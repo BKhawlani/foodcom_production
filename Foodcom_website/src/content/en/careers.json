@@ -41,7 +41,7 @@
   "oneFile": "Choose one file.",
   "invalidType": "Choose a PDF file.",
   "invalidSize": "Choose a nonempty PDF no larger than 5 MB.",
-  "invalidPdf": "The PDF could not be read. Choose a valid PDF without password protection.",
+  "invalidPdf": "The PDF could not be read safely. Choose a valid, unencrypted PDF without unsupported embedded files or actions.",
   "tooManyPages": "Choose a PDF with no more than five pages.",
   "pageImagesTooLarge": "The page images exceed 10 MB. Choose a smaller PDF.",
   "preparing": "Preparing your PDF…",

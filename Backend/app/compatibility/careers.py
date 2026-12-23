@@ -1,12 +1,13 @@
 import base64
 import binascii
 import json
+import logging
 import re
 from datetime import timedelta
 from hashlib import sha256
 from secrets import compare_digest, token_hex
 from time import monotonic
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NoReturn
 
 import httpx
 from fastapi import APIRouter, Request
@@ -22,6 +23,7 @@ from app.modules.identity.access import Body, limit, requester
 from app.modules.resume_ai.control import enqueue_intake
 
 router = APIRouter(prefix="/api/careers", tags=["Careers"])
+log = logging.getLogger(__name__)
 MAX_BODY = 20_050_000
 MAX_IMAGES = 10_000_000
 VERIFY_BODY = 4096
@@ -117,40 +119,49 @@ def public_jobs(db: DB):
     return {"items": [dict(row) for row in db.execute(query).mappings()]}
 
 
-def decode(value, prefix, signature, maximum):
+def reject_upload(request_id, stage, reason) -> NoReturn:
+    log.warning("careers_apply_rejected request_id=%s stage=%s reason=%s", request_id, stage, reason)
+    raise Problem(422, "invalid_application")
+
+
+def decode(value, prefix, signature, maximum, *, request_id, stage):
     if not value.startswith(prefix):
-        raise Problem(422, "invalid_application")
+        reject_upload(request_id, stage, "data_url_prefix")
     payload = value[len(prefix):]
     if len(payload) > ((maximum + 2) // 3) * 4:
+        log.warning("careers_apply_rejected request_id=%s stage=%s reason=encoded_size_limit", request_id, stage)
         raise Problem(413, "too_large")
     try:
         data = base64.b64decode(payload, validate=True)
     except (binascii.Error, ValueError) as error:
-        raise Problem(422, "invalid_application") from error
+        reject_upload(request_id, stage, "base64_decode")
     if len(data) > maximum:
+        log.warning("careers_apply_rejected request_id=%s stage=%s reason=decoded_size_limit", request_id, stage)
         raise Problem(413, "too_large")
     if not data.startswith(signature):
-        raise Problem(422, "invalid_application")
+        reject_upload(request_id, stage, "signature")
     return data
 
 
-def request_fingerprint(body: Intake):
+def request_fingerprint(body: Intake, request_id="unknown"):
     app = body.application
     values = app.model_dump(exclude={"consent"})
     if any(re.search(r"[\x00-\x1f\x7f]", value) for value in values.values()):
-        raise Problem(422, "invalid_application")
+        reject_upload(request_id, "application_fields", "control_character")
     values = {name: value.strip() for name, value in values.items()}
     values["email"] = values["email"].lower()
     values["idempotency_key"] = values["idempotency_key"].lower()
     if len(values["full_name"]) < 3 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}|", values["job_id"]):
-        raise Problem(422, "invalid_application")
+        reject_upload(request_id, "application_fields", "name_or_job_id")
     file = body.file_name
     if not file.lower().endswith(".pdf") or re.search(r"[\x00-\x1f\x7f/\\]", file):
-        raise Problem(422, "invalid_application")
-    pdf = decode(body.resume, "data:application/pdf;base64,", b"%PDF-", MAX_PDF)
+        reject_upload(request_id, "file_name", "invalid_pdf_filename")
+    pdf = decode(body.resume, "data:application/pdf;base64,", b"%PDF-", MAX_PDF,
+                 request_id=request_id, stage="pdf_payload")
     image_hashes, remaining = [], MAX_IMAGES
-    for item in body.page_images:
-        image = decode(item, "data:image/png;base64,", b"\x89PNG\r\n\x1a\n", remaining)
+    for index, item in enumerate(body.page_images):
+        image = decode(item, "data:image/png;base64,", b"\x89PNG\r\n\x1a\n", remaining,
+                       request_id=request_id, stage=f"page_image_{index + 1}")
         remaining -= len(image)
         image_hashes.append(sha256(image).hexdigest())
     # The legacy request hash uses JavaScript key order and UTF-8 JSON.stringify bytes.
@@ -233,14 +244,16 @@ def claim_upload(db, token, address, config):
     return permit
 
 
-def intake_submission(db, settings, body, details):
+def intake_submission(db, settings, body, details, request_id="unknown"):
     values, pdf, pdf_hash, fingerprint = details
     key = values["idempotency_key"]
     advisory(db, f"intake:{key}")
     existing = one(db, select(intake_receipts).where(intake_receipts.c.id == key))
     if existing:
         if existing["request_hash"] != fingerprint:
-            raise Problem(409, "idempotency_conflict")
+                log.warning("careers_apply_rejected request_id=%s stage=idempotency reason=request_hash_mismatch",
+                        request_id)
+                raise Problem(409, "idempotency_conflict")
         if existing["status"] != "COMPLETED" or not existing["application_id"]:
             raise Problem(422, "ats_rejected")
         db.commit()
@@ -254,14 +267,19 @@ def intake_submission(db, settings, body, details):
     try:
         pages, _ = pdf_process(pdf)
     except Problem as error:
+        log.warning("careers_apply_rejected request_id=%s stage=pdf_security reason=%s",
+                    request_id, error.code)
         raise Problem(422 if error.status == 422 else 503,
                       "invalid_application" if error.status == 422 else "unavailable") from error
     if pages != len(body.page_images):
+        log.warning("careers_apply_rejected request_id=%s stage=page_consistency reason=page_count_mismatch pdf_pages=%d image_pages=%d",
+                    request_id, pages, len(body.page_images))
         raise Problem(422, "invalid_application")
     job_id = values["job_id"]
     if job_id and not db.scalar(select(jobs.c.id).where(
         jobs.c.id == job_id, jobs.c.status == "OPEN", jobs.c.deleted_at.is_(None),
     ).with_for_update()):
+        log.warning("careers_apply_rejected request_id=%s stage=job_intake reason=job_not_open", request_id)
         raise Problem(422, "ats_rejected")
     candidate_id, resume_id, application_id = new_id(), new_id(), new_id()
     storage_key = token_hex(32)
@@ -299,19 +317,27 @@ upload_schema["properties"]["application"] = upload_schema.pop("$defs")["Applica
 })
 def apply(request: Request, db: DB):
     settings = get_settings()
+    request_id = request.state.request_id
     raw, permit = request.state.careers_upload
     if not compare_digest(sha256(raw).hexdigest(), permit["body_hash"]):
+        log.warning("careers_apply_rejected request_id=%s stage=upload_digest reason=permit_body_hash_mismatch", request_id)
         raise Problem(403, "verification")
     try:
         body = Intake.model_validate_json(raw)
     except ValidationError as error:
+        fields = sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
+        error_types = sorted({item["type"] for item in error.errors()})
+        log.warning("careers_apply_rejected request_id=%s stage=request_schema reason=validation_error fields=%s types=%s",
+                    request_id, fields, error_types)
         raise Problem(422, "invalid_application") from error
     if body.application.idempotency_key.lower() != permit["submission_id"]:
+        log.warning("careers_apply_rejected request_id=%s stage=idempotency reason=permit_submission_mismatch", request_id)
         raise Problem(403, "verification")
     if settings.careers_mode == "synthetic" and not body.application.email.lower().endswith("@example.test"):
+        log.warning("careers_apply_rejected request_id=%s stage=synthetic_policy reason=non_synthetic_email", request_id)
         raise Problem(422, "synthetic_only")
-    details = request_fingerprint(body)
+    details = request_fingerprint(body, request_id)
     db.execute(text("SELECT set_config('transaction_timeout', :duration, true)"),
                {"duration": f"{settings.careers_processing_seconds}s"})
     db.execute(text("SET LOCAL lock_timeout = '5s'"))
-    return intake_submission(db, settings, body, details)
+    return intake_submission(db, settings, body, details, request_id)
