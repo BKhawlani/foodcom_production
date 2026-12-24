@@ -12,7 +12,7 @@ const SECTION_FIELDS: Record<(typeof SECTION_KEYS)[number], string[]> = {
   "home.services": ["eyebrow", "heading", "intro_heading", "intro", "items"],
   "home.why_choose_us": ["eyebrow", "heading", "items"], "home.partners": ["eyebrow", "heading", "description", "items"],
   "careers.hero": ["desktop", "mobile", "alt"],
-  "careers.editorial": ["seo_description", "hero_heading", "hero_intro", "workplace_heading", "workplace_paragraphs", "openings_heading", "openings_intro", "application_heading", "application_intro"],
+  "careers.editorial": ["seo_description", "hero_heading", "hero_intro", "workplace_heading", "workplace_paragraphs", "openings_heading", "openings_intro", "application_heading", "application_intro", "portal_hero_cta_label", "portal_cta_heading", "portal_cta_description", "portal_cta_button_label"],
   "contact.hero": ["desktop", "mobile", "alt"],
   "contact.editorial": ["title", "description", "intro", "details_heading", "location_heading", "form_heading", "form_intro"],
   "contact.information": ["email", "phone", "address", "postal_code", "map_link", "location_name"],

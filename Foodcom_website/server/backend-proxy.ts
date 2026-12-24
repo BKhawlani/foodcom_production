@@ -3,9 +3,28 @@ const paths = new Map([
   ["/api/careers/verify", "POST"],
   ["/api/contact/config", "GET"], ["/api/contact/submit", "POST"],
 ]);
+const candidateMethods = new Map([
+  ["/api/candidate/auth/config", ["GET"]],
+  ["/api/candidate/accounts", ["POST"]], ["/api/candidate/email-verification/request", ["POST"]],
+  ["/api/candidate/email-verification/confirm", ["POST"]], ["/api/candidate/session", ["POST", "GET", "DELETE"]],
+  ["/api/candidate/application-form", ["GET"]],
+  ["/api/candidate/application-drafts", ["POST"]],
+  ["/api/candidate/application-drafts/current", ["GET", "PUT", "DELETE"]],
+  ["/api/candidate/application-drafts/current/documents", ["GET", "POST", "DELETE"]],
+  ["/api/candidate/application-drafts/current/documents/content", ["GET"]],
+  ["/api/candidate/application-drafts/current/submit", ["POST"]],
+  ["/api/candidate/application", ["GET"]],
+  ["/api/candidate/password-recovery", ["POST"]], ["/api/candidate/password-recovery/confirm", ["POST"]],
+]);
+const candidatePaths = new Set(candidateMethods.keys());
+function isCandidatePath(pathname: string) {
+  return candidatePaths.has(pathname) || /^\/api\/candidate\/application\/documents\/[A-Za-z0-9_-]{1,128}$/.test(pathname);
+}
 
-export function isPublicApi(path: string) {
-  return path.startsWith("/api/careers/") || path.startsWith("/api/contact/");
+export function isPublicApi(path: string, candidatePortal = false) {
+  const pathname = new URL(path, "http://localhost").pathname;
+  return pathname.startsWith("/api/careers/") || pathname.startsWith("/api/contact/") ||
+    (candidatePortal && isCandidatePath(pathname));
 }
 
 export const localBackendOrigin = "http://localhost:8000";
@@ -22,27 +41,44 @@ export function backendOrigin(value?: string, local = false) {
   return url;
 }
 
-export async function proxyPublicApi(request: Request, origin: URL | null, local = false) {
+export async function proxyPublicApi(request: Request, origin: URL | null, local = false, candidatePortal = false) {
   const incoming = new URL(request.url);
+  const candidateAuth = isCandidatePath(incoming.pathname);
+  if (candidateAuth && !candidatePortal) return proxyError(404, "not_found");
   const localVerification = local && incoming.pathname === "/api/careers/verify";
-  const method = paths.get(incoming.pathname);
+  const method = paths.get(incoming.pathname) ??
+    (candidatePortal && isCandidatePath(incoming.pathname) &&
+      (candidateMethods.get(incoming.pathname)?.includes(request.method) ||
+       /^\/api\/candidate\/application\/documents\/[A-Za-z0-9_-]{1,128}$/.test(incoming.pathname) && request.method === "GET")
+      ? request.method : undefined);
   if (!method) return proxyError(404, "not_found");
   if (request.method !== method) return proxyError(405, "method_not_allowed");
   if (!origin) return proxyError(503, "not_configured");
   const headers = new Headers({ Accept: "application/json" });
-  if (method === "POST") {
+  if (method !== "GET" && method !== "HEAD") {
     if (request.headers.get("Origin") !== incoming.origin || request.headers.get("Sec-Fetch-Site") === "cross-site") {
       return proxyError(403, "origin");
     }
-    headers.set("Origin", local ? origin.origin : incoming.origin);
-    for (const name of ["Content-Type", "Content-Length", "Sec-Fetch-Site", "X-Careers-Permit"]) {
+    headers.set("Origin", local && !candidateAuth ? origin.origin : incoming.origin);
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    for (const name of ["Content-Type", "Content-Length", "Sec-Fetch-Site"]) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    const permit = request.headers.get("X-Careers-Permit");
+    if (permit && incoming.pathname === "/api/careers/apply") headers.set("X-Careers-Permit", permit);
+  }
+  if (candidateAuth) {
+    for (const name of ["Cookie", "X-CSRF-Token"]) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
   }
   try {
-    const options = { method, headers, body: request.body, redirect: "error", duplex: "half",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(65_000)]) } as const;
+    const options: RequestInit & { duplex: "half" } = { method, headers, redirect: "error", duplex: "half",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(65_000)]) };
+    if (method !== "GET" && method !== "HEAD" && request.body) options.body = request.body;
     const response = await fetch(new URL(incoming.pathname, origin), options);
     if (localVerification) {
       const contentType = response.headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase();
@@ -55,6 +91,9 @@ export async function proxyPublicApi(request: Request, origin: URL | null, local
     for (const name of ["Content-Type", "Retry-After", "X-Request-ID", "X-Content-Type-Options"]) {
       const value = response.headers.get(name);
       if (value) output.set(name, value);
+    }
+    if (candidateAuth && typeof response.headers.getSetCookie === "function") {
+      for (const cookie of response.headers.getSetCookie()) output.append("Set-Cookie", cookie);
     }
     return new Response(response.body, { status: response.status, headers: output });
   } catch {

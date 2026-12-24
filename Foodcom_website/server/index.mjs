@@ -11,6 +11,7 @@ const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 export function createApp(env = process.env) {
   const app = express();
   const local = env.NODE_ENV !== "production" && env.RENDER !== "true";
+  const candidatePortal = env.FOODCOM_SITE_TARGET === "careers-portal";
   const backend = backendOrigin(env.BACKEND_ORIGIN ?? (local ? localBackendOrigin : undefined), local);
   app.disable("x-powered-by");
   app.disable("etag");
@@ -19,7 +20,7 @@ export function createApp(env = process.env) {
     response.set("Cache-Control", "no-store").status(ready ? 200 : 503).json({ ok: ready });
   });
   app.use(async (request, response, next) => {
-    if (!isPublicApi(request.path)) return next();
+    if (!isPublicApi(request.path, candidatePortal)) return next();
     const host = request.get("host");
     if (!host || /[\s/\\?#@]/.test(host) || (local && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host))) {
       return response.status(400).json({ success: false, code: "invalid_request" });
@@ -27,16 +28,20 @@ export function createApp(env = process.env) {
     const signal = new AbortController();
     response.once("close", () => signal.abort());
     const headers = new Headers();
-    for (const name of ["Origin", "Content-Type", "Content-Length", "Sec-Fetch-Site", "X-Careers-Permit"]) {
+    const candidateAuth = request.path.startsWith("/api/candidate/");
+    for (const name of ["Origin", "Content-Type", "Content-Length", "Sec-Fetch-Site", "X-Careers-Permit",
+      ...(candidateAuth ? ["Cookie", "X-CSRF-Token"] : [])]) {
       const value = request.get(name);
       if (value) headers.set(name, value);
     }
     const input = new Request(new URL(request.path, `${local ? "http" : "https"}://${host}`), {
       method: request.method, headers, signal: signal.signal,
-      ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
+      ...(["POST", "PUT", "PATCH", "DELETE"].includes(request.method) ? { body: Readable.toWeb(request), duplex: "half" } : {}),
     });
-    const result = await proxyPublicApi(input, backend, local);
-    result.headers.forEach((value, name) => response.set(name, value));
+    const result = await proxyPublicApi(input, backend, local, candidatePortal);
+    result.headers.forEach((value, name) => { if (name.toLowerCase() !== "set-cookie") response.set(name, value); });
+    const setCookies = typeof result.headers.getSetCookie === "function" ? result.headers.getSetCookie() : [];
+    if (setCookies.length) response.set("Set-Cookie", setCookies);
     response.status(result.status);
     if (result.body) await pipeline(Readable.fromWeb(result.body), response);
     else response.end();

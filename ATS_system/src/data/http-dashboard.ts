@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { resumePreviewMediaType } from './resume-preview'
-import type { OverviewRange, Page, PageQuery, TaskQuery } from './dashboard-dto'
+import type { CandidateQuery, OverviewRange, Page, PageQuery, TaskQuery } from './dashboard-dto'
 
 export const backendMode = import.meta.env.PROD || !['fixture', 'test'].includes(import.meta.env.MODE)
 export const apiMode = backendMode
@@ -12,6 +12,30 @@ const maxPreviewBytes = 5_000_000
 
 export class DashboardApiError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code) }
+}
+
+export async function fetchPrivatePdfPreview(path: string, signal: AbortSignal, maxBytes = maxPreviewBytes,
+  acceptedTypes: readonly string[] = [resumePreviewMediaType, 'application/pdf']): Promise<Uint8Array> {
+  const response = await fetch(path, {
+    credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    headers: { Accept: acceptedTypes.join(', ') },
+  })
+  if (response.status === 401) window.dispatchEvent(new Event(apiSessionExpired))
+  if (response.status !== 200) {
+    void response.body?.cancel().catch(() => {})
+    throw new DashboardApiError(response.status, 'PDF_UNAVAILABLE')
+  }
+  const length = Number(response.headers.get('content-length'))
+  const type = response.headers.get('content-type')?.split(';')[0]?.trim()
+  if (!Number.isSafeInteger(length) || length < 1 || length > maxBytes || !type || !acceptedTypes.includes(type)) {
+    void response.body?.cancel().catch(() => {})
+    throw new DashboardApiError(502, 'INVALID_RESPONSE')
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  if (bytes.length !== length || new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-')
+    throw new DashboardApiError(502, 'INVALID_RESPONSE')
+  return bytes
 }
 
 export async function json<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}, expire = true, timeoutMs = 15_000): Promise<T> {
@@ -66,6 +90,7 @@ const candidate = z.object({
   id, language: locale, ...fields, currentTitle: text, preferredField: text, yearsOfExperience: number,
   education: text, specialization: text, skills: z.array(z.string()).nullable(), applicationCount: count,
   latestApplicationId: id.nullable(), resumeId: id.nullable(), appliedAt: timestamp, analysisStatus: status,
+  applicationStatus: z.enum(['received', 'underReview', 'closed', 'interviewRequested', 'interviewScheduled', 'accepted', 'notSelected']).nullable(),
 })
 const task = z.object({
   id, resumeId: id.nullable(), candidateId: id.nullable(), candidateName: text, candidateLanguage: locale,
@@ -77,7 +102,13 @@ const resume = z.object({
 })
 const application = z.object({
   id, candidateId: id, submittedAt: timestamp, preferredField: text,
-  status: z.enum(['received', 'underReview', 'closed']).nullable(), resume: resume.nullable(),
+  status: z.enum(['received', 'underReview', 'closed', 'interviewRequested', 'interviewScheduled', 'accepted', 'notSelected']).nullable(),
+  resume: resume.nullable(), dynamicResponse: z.object({
+    reference: z.string(), formVersion: integer, submittedAt: timestamp, answers: z.record(z.string(), z.unknown()),
+    configuration: z.object({ title: z.record(z.string(), z.string()).optional(), sections: z.array(z.record(z.string(), z.unknown())).optional() }),
+    documents: z.array(z.object({ id, fieldId: z.string(), fieldKey: z.string(), filename: z.string(), mediaType: z.string(),
+      size: integer, uploadedAt: timestamp, downloadUrl: text })),
+  }).nullable().optional(),
 })
 const extraction = z.object({
   resumeId: id, language: locale, currentTitle: text, summary: text, yearsOfExperience: number,
@@ -117,7 +148,7 @@ export const httpDashboard = {
     aiProcessing: z.enum(['on', 'off', 'live']).optional(),
   }), { signal }),
   overview: (range: OverviewRange | undefined, signal: AbortSignal) => json(url('/overview', { range }), overview, { signal }),
-  candidates: (query: PageQuery, signal: AbortSignal) =>
+  candidates: (query: CandidateQuery, signal: AbortSignal) =>
     json(url('/candidates', { ...query }), candidatePage.refine((data) => pageMatches(data, query)), { signal }),
   candidate: (id: string, applicationId: string | null, signal: AbortSignal) =>
     json(url(`/candidates/${resource(id)}`, { applicationId: applicationId ?? undefined }), profile.refine((data) => data.candidate.id === id), { signal }),
@@ -125,28 +156,7 @@ export const httpDashboard = {
     json(url('/ai-tasks', { ...query }), taskPage.refine((data) => pageMatches(data, query)), { signal }),
   task: (id: string, signal: AbortSignal) => json(`/ai-tasks/${resource(id)}`, task.refine((data) => data.id === id), { signal }),
   async getResumePreview(id: string, signal: AbortSignal): Promise<Uint8Array> {
-    const response = await fetch(resumeContent(id) + '?disposition=inline', {
-      credentials: 'same-origin', redirect: 'error', cache: 'no-store',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-      headers: { Accept: resumePreviewMediaType },
-    })
-    if (response.status === 401) window.dispatchEvent(new Event(apiSessionExpired))
-    if (response.status !== 200) {
-      void response.body?.cancel().catch(() => {})
-      throw new DashboardApiError(response.status, 'PDF_UNAVAILABLE')
-    }
-    const length = Number(response.headers.get('content-length'))
-    const type = response.headers.get('content-type')?.split(';')[0]?.trim()
-    if (!Number.isSafeInteger(length) || length < 1 || length > maxPreviewBytes ||
-        (type !== 'application/pdf' && type !== resumePreviewMediaType)) {
-      void response.body?.cancel().catch(() => {})
-      throw new DashboardApiError(502, 'INVALID_RESPONSE')
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    if (bytes.length !== length || new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-') {
-      throw new DashboardApiError(502, 'INVALID_RESPONSE')
-    }
-    return bytes
+    return fetchPrivatePdfPreview(resumeContent(id) + '?disposition=inline', signal)
   },
   pdfDownloadUrl: (id: string) => resumeContent(id) + '?disposition=attachment',
 }

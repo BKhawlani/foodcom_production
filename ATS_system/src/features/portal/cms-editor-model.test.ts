@@ -8,6 +8,9 @@ describe('schema-driven CMS editors', () => {
     expect(Object.keys(CMS_SECTION_EDITORS)).toHaveLength(13)
     expect(editorSchema('home.hero')?.collections[0]?.id).toBe('slides')
     expect(editorSchema('careers.editorial')?.collections[0]?.id).toBe('workplace_paragraphs')
+    expect(editorSchema('careers.editorial')?.fields.map(field => field.id)).toEqual(expect.arrayContaining([
+      'portal_hero_cta_label', 'portal_cta_heading', 'portal_cta_description', 'portal_cta_button_label',
+    ]))
     expect(editorSchema('contact.information')?.fields.map(field => field.id)).toContain('map_link')
   })
 

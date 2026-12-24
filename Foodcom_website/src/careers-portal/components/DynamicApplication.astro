@@ -1,0 +1,1128 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import PortalHeader from "./PortalHeader.astro";
+import PortalFooter from "./PortalFooter.astro";
+import PortalLayout from "../layouts/PortalLayout.astro";
+import { applicationCopy } from "../application-copy.ts";
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const copy = applicationCopy[locale];
+---
+
+<PortalLayout locale={locale} title={`${copy.review} | Foodcom Careers`}>
+  <main id="main-content" class="portal-auth-main">
+    <PortalHeader {locale} />
+    <section class="portal-application" data-application-root data-locale={locale} lang={locale} dir={locale === "ar" ? "rtl" : "ltr"}>
+      <p class="portal-application-status" data-application-status role="status" aria-live="polite">{copy.loading}</p>
+      <div class="portal-application-error" data-application-error role="alert" hidden></div>
+      <button class="portal-action" type="button" data-application-retry hidden>{copy.retry}</button>
+      <a class="portal-action" href={`/${locale}/`} data-application-back hidden>{copy.backToCareers}</a>
+      <div class="portal-application-conflict" data-draft-conflict role="alert" hidden></div>
+      <section data-application-content hidden aria-labelledby="application-title">
+        <h1 id="application-title" data-application-title tabindex="-1"></h1>
+        <p class="portal-apply-context" data-application-context></p>
+        <p class="portal-application-save-status" data-draft-save-status role="status" aria-live="polite" hidden></p>
+        <button class="portal-auth-link" data-draft-save-retry type="button" hidden></button>
+        <div class="portal-application-progress" data-application-progress></div>
+        <nav class="portal-application-step-nav" data-application-nav aria-label={copy.review}></nav>
+        <form data-application-form novalidate>
+          <div class="portal-application-step" data-application-step></div>
+          <div class="portal-application-actions" data-application-actions></div>
+        </form>
+      </section>
+      <dialog class="portal-confirm-dialog" data-application-confirm aria-labelledby="application-confirm-title" aria-describedby="application-confirm-message">
+        <div class="portal-confirm-dialog__heading">
+          <h2 id="application-confirm-title" data-confirm-title></h2>
+          <button type="button" class="portal-dialog__close" data-confirm-close aria-label={locale === "ar" ? "إغلاق" : "Close"}>×</button>
+        </div>
+        <p id="application-confirm-message" data-confirm-message></p>
+        <p class="portal-confirm-dialog__error" data-confirm-error role="alert" hidden></p>
+        <div class="portal-dialog__actions">
+          <button type="button" class="portal-action portal-action--outline" data-confirm-cancel></button>
+          <button type="button" class="portal-action portal-confirm-dialog__primary" data-confirm-submit></button>
+        </div>
+      </dialog>
+      <dialog class="portal-dialog portal-privacy-dialog" data-privacy-dialog aria-labelledby="privacy-title">
+        <div class="portal-dialog__heading">
+          <h2 id="privacy-title" data-privacy-title></h2>
+          <button type="button" class="portal-dialog__close" data-privacy-close aria-label={locale === "ar" ? "إغلاق" : "Close"}>×</button>
+        </div>
+        <div class="portal-privacy-dialog__body" data-privacy-body tabindex="0"></div>
+      </dialog>
+    </section>
+    <PortalFooter {locale} />
+  </main>
+</PortalLayout>
+
+<script>
+  import { CandidateApiError, getCandidateSession } from "../auth-client.ts";
+  import { discardDraft, getCurrentDraft, removeDocument, saveDraft, startDraft, uploadDocument,
+    type CandidateDraft, type DraftDocument, type DraftPayload } from "../application-draft-client.ts";
+  import { applicationCopy } from "../application-copy.ts";
+  import { getSubmittedApplication, submitCurrentApplication } from "../application-tracking-client.ts";
+  import { textFor, type LocalizedValue, type PublishedApplicationForm, type PublishedField, type PublishedOption } from "../application-form-contract.ts";
+  import { clearApplicationIntent, readApplicationIntent, type ApplicationIntent } from "../../services/application-intent.ts";
+  import type { JobOpening } from "../../services/recruitment.ts";
+  import { localizedRegionOptions } from "../../i18n/region-options.ts";
+  import type { Locale } from "../../config/locales.ts";
+
+  type Answer = string | number | boolean | string[];
+  type Answers = Record<string, Answer>;
+  type FieldIssue = { code: string; value?: string | number };
+  const root = document.querySelector<HTMLElement>("[data-application-root]");
+  const locale = (root?.dataset.locale ?? "ar") as Locale;
+  const copy = applicationCopy[locale];
+  const status = root?.querySelector<HTMLElement>("[data-application-status]");
+  const error = root?.querySelector<HTMLElement>("[data-application-error]");
+  const retry = root?.querySelector<HTMLButtonElement>("[data-application-retry]");
+  const back = root?.querySelector<HTMLAnchorElement>("[data-application-back]");
+  const conflictHost = root?.querySelector<HTMLElement>("[data-draft-conflict]");
+  const content = root?.querySelector<HTMLElement>("[data-application-content]");
+  const heading = root?.querySelector<HTMLElement>("[data-application-title]");
+  const context = root?.querySelector<HTMLElement>("[data-application-context]");
+  const progress = root?.querySelector<HTMLElement>("[data-application-progress]");
+  const navigation = root?.querySelector<HTMLElement>("[data-application-nav]");
+  const formElement = root?.querySelector<HTMLFormElement>("[data-application-form]");
+  const stepHost = root?.querySelector<HTMLElement>("[data-application-step]");
+  const actions = root?.querySelector<HTMLElement>("[data-application-actions]");
+  const saveStatus = root?.querySelector<HTMLElement>("[data-draft-save-status]");
+  const saveRetry = root?.querySelector<HTMLButtonElement>("[data-draft-save-retry]");
+  const confirmDialog = root?.querySelector<HTMLDialogElement>("[data-application-confirm]");
+  const confirmTitle = confirmDialog?.querySelector<HTMLElement>("[data-confirm-title]");
+  const confirmMessage = confirmDialog?.querySelector<HTMLElement>("[data-confirm-message]");
+  const confirmError = confirmDialog?.querySelector<HTMLElement>("[data-confirm-error]");
+  const confirmCancel = confirmDialog?.querySelector<HTMLButtonElement>("[data-confirm-cancel]");
+  const confirmSubmit = confirmDialog?.querySelector<HTMLButtonElement>("[data-confirm-submit]");
+  const privacyDialog = root?.querySelector<HTMLDialogElement>("[data-privacy-dialog]");
+  let loadedForm: PublishedApplicationForm | null = null;
+  let intent: ApplicationIntent | null = null;
+  let incomingIntent: ApplicationIntent | null = null;
+  let draftId = "";
+  let lockVersion = 0;
+  let documents: DraftDocument[] = [];
+  let replacementDocumentId: string | null = null;
+  let selectedJob: JobOpening | null = null;
+  let candidateEmail = "";
+  let answers: Answers = {};
+  let currentStep = 0;
+  let dirty = false;
+  let editRevision = 0;
+  let saveTimer: number | null = null;
+  let flushPromise: Promise<boolean> | null = null;
+  let saveConflict = false;
+  let uploadInProgress = 0;
+  let vacancyAvailable = true;
+  let submissionPending = false;
+  let activeConfirmation: { action: () => Promise<void>; resolve: (confirmed: boolean) => void; cancel: string; confirm: string; loading: string; error: (error: unknown) => string; busy: boolean } | null = null;
+
+  function hydrateDraft(payload: DraftPayload, sessionEmail: string) {
+    loadedForm = payload.form;
+    draftId = payload.draft.id;
+    lockVersion = payload.draft.lockVersion;
+    answers = structuredClone(payload.draft.answers) as Answers;
+    documents = payload.documents;
+    currentStep = Math.min(payload.draft.currentStep, payload.form.sections.length);
+    intent = intentFromDraft(payload.draft);
+    candidateEmail = sessionEmail;
+    vacancyAvailable = payload.vacancyAvailable;
+    selectedJob = null;
+    if (intent.type === "job" && payload.vacancy) {
+      selectedJob = { ...payload.vacancy } as JobOpening;
+    }
+    dirty = false;
+    saveConflict = false;
+    if (heading) heading.textContent = textFor(payload.form.title, locale);
+    if (context) context.textContent = intent.type === "job"
+      ? `${copy.selectedPosition}: ${selectedJob?.title ?? copy.vacancyUnavailable}${selectedJob?.location ? ` · ${selectedJob.location}` : ""}`
+      : copy.generalApplication;
+    if (back) back.hidden = false;
+    updateSaveStatus(copy.saved);
+    clearApplicationIntent();
+    renderStep();
+  }
+
+  function showDraftChoice(payload: DraftPayload, sessionEmail: string) {
+    if (!conflictHost || !incomingIntent) return;
+    conflictHost.replaceChildren();
+    conflictHost.hidden = false;
+    const message = document.createElement("p");
+    message.textContent = copy.activeDraftExists;
+    const resume = textButton(copy.resumeExisting, () => {
+      conflictHost.hidden = true;
+      hydrateDraft(payload, sessionEmail);
+    });
+    const replace = textButton(copy.discardAndStart, () => {
+      void confirmAction({ title: copy.discardTitle, message: copy.discardMessage, cancel: copy.cancel,
+        confirm: copy.discardConfirm, loading: copy.discarding, destructive: true,
+        error: (caught) => caught instanceof CandidateApiError && caught.code === "VACANCY_UNAVAILABLE" ? copy.vacancyUnavailable : copy.unavailable }, async () => {
+        await discardDraft();
+        clearApplicationIntent();
+        const next = await startDraft(incomingIntent as ApplicationIntent);
+        conflictHost.hidden = true;
+        hydrateDraft(next, sessionEmail);
+      });
+    });
+    conflictHost.append(message, resume, replace);
+  }
+
+  function showFailure(message: string, canRetry = true) {
+    if (status) status.hidden = true;
+    if (content) content.hidden = true;
+    if (error) { error.textContent = message; error.hidden = false; }
+    if (retry) retry.hidden = !canRetry;
+    if (back) back.hidden = false;
+  }
+
+  function updateSaveStatus(message: string, retryable = false) {
+    const show = message === copy.saveFailed || message === copy.saveConflict;
+    if (saveStatus) { saveStatus.textContent = show ? message : ""; saveStatus.hidden = !show; }
+    if (saveRetry) {
+      saveRetry.hidden = !retryable || !show;
+      saveRetry.textContent = saveConflict ? copy.reloadDraft : copy.retrySave;
+    }
+  }
+
+  function closeConfirmation(confirmed: boolean) {
+    if (!activeConfirmation) return;
+    const resolve = activeConfirmation.resolve;
+    activeConfirmation = null;
+    if (confirmDialog?.open) confirmDialog.close();
+    resolve(confirmed);
+  }
+
+  function confirmAction(options: { title: string; message: string; cancel: string; confirm: string; loading: string;
+    destructive?: boolean; error: (error: unknown) => string }, action: () => Promise<void>): Promise<boolean> {
+    if (!confirmDialog || !confirmTitle || !confirmMessage || !confirmError || !confirmCancel || !confirmSubmit || confirmDialog.open) return Promise.resolve(false);
+    confirmTitle.textContent = options.title;
+    confirmMessage.textContent = options.message;
+    confirmError.textContent = ""; confirmError.hidden = true;
+    confirmCancel.textContent = options.cancel; confirmSubmit.textContent = options.confirm;
+    confirmSubmit.classList.toggle("portal-confirm-dialog__primary--danger", !!options.destructive);
+    return new Promise((resolve) => {
+      activeConfirmation = { action, resolve, cancel: options.cancel, confirm: options.confirm, loading: options.loading, error: options.error, busy: false };
+      confirmDialog.showModal();
+      confirmSubmit.focus();
+    });
+  }
+
+  confirmSubmit?.addEventListener("click", async () => {
+    const current = activeConfirmation;
+    if (!current || current.busy) return;
+    current.busy = true; confirmSubmit.disabled = true; if (confirmCancel) confirmCancel.disabled = true;
+    confirmSubmit.textContent = current.loading;
+    try { await current.action(); closeConfirmation(true); }
+    catch (caught) {
+      if (!activeConfirmation || !confirmError) return;
+      confirmError.textContent = current.error(caught); confirmError.hidden = false;
+      current.busy = false; confirmSubmit.disabled = false; if (confirmCancel) confirmCancel.disabled = false;
+      confirmSubmit.textContent = current.confirm;
+    }
+  });
+  confirmCancel?.addEventListener("click", () => { if (!activeConfirmation?.busy) closeConfirmation(false); });
+  confirmDialog?.querySelector<HTMLButtonElement>("[data-confirm-close]")?.addEventListener("click", () => { if (!activeConfirmation?.busy) closeConfirmation(false); });
+  confirmDialog?.addEventListener("cancel", (event) => { event.preventDefault(); if (!activeConfirmation?.busy) closeConfirmation(false); });
+  confirmDialog?.addEventListener("click", (event) => { if (event.target === confirmDialog && !activeConfirmation?.busy) closeConfirmation(false); });
+
+  const privacyCopy = locale === "ar" ? {
+    title: "إشعار الخصوصية وحماية البيانات الشخصية",
+    sections: [
+      ["استخدام البيانات الشخصية", "تُستخدم المعلومات والمستندات التي تقدمونها لأغراض التوظيف، بما في ذلك دراسة طلبات التوظيف، وتقييم المؤهلات والخبرات المهنية، وتحليل السير الذاتية، والتواصل مع المتقدمين، وتنظيم المقابلات واستكمال إجراءات التوظيف."],
+      ["حماية البيانات وسريتها", "نسعى إلى تطبيق التدابير التقنية والتنظيمية المناسبة لحماية البيانات الشخصية من الوصول غير المصرح به أو الاستخدام غير المشروع، مع تقييد الوصول إليها وفقًا للصلاحيات والاحتياجات المرتبطة بإجراءات التوظيف."],
+      ["معالجة البيانات", "قد تتم معالجة بعض المعلومات باستخدام الأنظمة التقنية وأدوات تحليل السير الذاتية المدعومة بالذكاء الاصطناعي، وذلك لدعم إجراءات التوظيف وتقييم المؤهلات المهنية. وقد نستعين بمقدمي خدمات تقنية لمعالجة البيانات في حدود الأغراض المرتبطة بالتوظيف."],
+      ["الاحتفاظ بالبيانات", "يتم الاحتفاظ بالبيانات وفقًا للأغراض المرتبطة بالتوظيف ومتطلبات العمل والأنظمة المعمول بها."],
+      ["حقوق المتقدمين", "يمكن للمتقدمين التواصل مع الشركة للاستفسار عن معالجة بياناتهم الشخصية أو ممارسة حقوقهم المتعلقة بها وفقًا للأنظمة المعمول بها."],
+    ], closing: "نشكركم على ثقتكم واهتمامكم بالانضمام إلى فريق فودكوم."
+  } : {
+    title: "Privacy and Personal Data Protection Notice",
+    sections: [
+      ["Use of Personal Data", "Information and documents submitted through the portal are used for recruitment purposes, including reviewing applications, assessing qualifications and professional experience, analyzing resumes, communicating with applicants, arranging interviews, and completing recruitment procedures."],
+      ["Data Protection and Confidentiality", "We aim to implement appropriate technical and organizational measures to protect personal data against unauthorized access or unlawful use, with access restricted according to relevant recruitment responsibilities and permissions."],
+      ["Data Processing", "Certain information may be processed using technical systems and AI-assisted resume analysis tools to support recruitment procedures and the assessment of professional qualifications. Technology service providers may also assist with data processing for recruitment-related purposes."],
+      ["Data Retention", "Personal data is retained in accordance with recruitment-related purposes, business requirements, and applicable regulations."],
+      ["Applicant Rights", "Applicants may contact the company to inquire about the processing of their personal data or exercise applicable data protection rights."],
+    ], closing: "Thank you for your trust and interest in joining Foodcom."
+  };
+  const privacyTitle = privacyDialog?.querySelector<HTMLElement>("[data-privacy-title]");
+  const privacyBody = privacyDialog?.querySelector<HTMLElement>("[data-privacy-body]");
+  if (privacyTitle) privacyTitle.textContent = privacyCopy.title;
+  if (privacyBody) {
+    const lead = document.createElement("p");
+    lead.textContent = locale === "ar" ? "في شركة فودكوم، نولي خصوصية المتقدمين وحماية بياناتهم الشخصية أهمية كبيرة، ونسعى إلى التعامل مع المعلومات المقدمة من خلال بوابة التوظيف بمسؤولية وعناية." : "At Foodcom, we recognize the importance of applicants' privacy and personal data protection. We aim to handle information submitted through our Careers Portal responsibly and with appropriate care.";
+    privacyBody.append(lead);
+    for (const [title, body] of privacyCopy.sections) {
+      const section = document.createElement("section"); const heading = document.createElement("h3"); const paragraph = document.createElement("p");
+      heading.textContent = title; paragraph.textContent = body; section.append(heading, paragraph); privacyBody.append(section);
+    }
+    const closing = document.createElement("p"); closing.textContent = privacyCopy.closing; privacyBody.append(closing);
+  }
+  privacyDialog?.querySelector<HTMLButtonElement>("[data-privacy-close]")?.addEventListener("click", () => privacyDialog.close());
+  privacyDialog?.addEventListener("click", (event) => { if (event.target === privacyDialog) privacyDialog.close(); });
+  root?.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[data-privacy-open]")) privacyDialog?.showModal();
+  });
+
+  function markChanged() {
+    dirty = true;
+    editRevision += 1;
+    updateSaveStatus(copy.unsaved, true);
+    if (saveTimer !== null) window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => { void flushSave(); }, 650);
+  }
+
+  async function flushSave(): Promise<boolean> {
+    if (saveTimer !== null) { window.clearTimeout(saveTimer); saveTimer = null; }
+    if (flushPromise) return flushPromise;
+    const task = (async () => {
+      while (dirty) {
+        if (saveConflict || !draftId) return false;
+        const sentRevision = editRevision;
+        const sentAnswers = structuredClone(answers) as CandidateDraft["answers"];
+        const sentStep = currentStep;
+        updateSaveStatus(copy.saving);
+        try {
+          const saved = await saveDraft(lockVersion, sentAnswers, sentStep);
+          lockVersion = saved.lockVersion;
+          if (sentRevision === editRevision) {
+            answers = structuredClone(saved.answers) as Answers;
+            dirty = false;
+          }
+          updateSaveStatus(dirty ? copy.unsaved : copy.saved, dirty);
+        } catch (caught) {
+          if (caught instanceof CandidateApiError && caught.code === "DRAFT_CONCURRENT_MODIFICATION") {
+            saveConflict = true;
+            updateSaveStatus(copy.saveConflict, true);
+          } else updateSaveStatus(copy.saveFailed, true);
+          return false;
+        }
+      }
+      return true;
+    })();
+    flushPromise = task;
+    try { return await task; }
+    finally { if (flushPromise === task) flushPromise = null; }
+  }
+
+  function intentFromDraft(draft: CandidateDraft): ApplicationIntent {
+    const expiresAt = Date.now() + 6 * 60 * 60 * 1000;
+    return draft.intent.type === "job"
+      ? { version: 1, type: "job", jobId: draft.intent.jobId as string, locale, expiresAt }
+      : { version: 1, type: "general", locale, expiresAt };
+  }
+
+  function textButton(label: string, handler: () => void, className = "portal-action") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = label;
+    button.addEventListener("click", handler);
+    return button;
+  }
+
+  function localized(value: LocalizedValue | undefined) {
+    if (!value) return "";
+    return value[locale]?.trim() || value.ar?.trim() || value.en?.trim() || "";
+  }
+
+  function format(template: string, value: string | number) {
+    return template.replace("{min}", String(value)).replace("{max}", String(value));
+  }
+
+  function optionsFor(field: PublishedField): PublishedOption[] {
+    return [...field.options];
+  }
+
+  function setAnswer(field: PublishedField, value: Answer) {
+    answers[field.id] = value;
+  }
+
+  function currentValue(field: PublishedField): Answer {
+    if (field.key === "verified_email") return candidateEmail;
+    if (field.key === "job_selection" && intent?.type === "job") return intent.jobId;
+    return answers[field.id] ?? (field.type === "checkbox" ? false : field.type === "multi_select" ? [] : "");
+  }
+
+  function errorText(issue: FieldIssue): string {
+    if (issue.code === "required") return copy.requiredError;
+    if (issue.code === "short") return format(copy.tooShort, issue.value ?? 0);
+    if (issue.code === "long") return format(copy.tooLong, issue.value ?? 0);
+    if (issue.code === "min") return format(copy.belowMinimum, issue.value ?? 0);
+    if (issue.code === "max") return format(copy.aboveMaximum, issue.value ?? 0);
+    if (issue.code === "date") return copy.invalidDate;
+    if (issue.code === "option") return copy.invalidOption;
+    return copy.invalidValue;
+  }
+
+  function validate(field: PublishedField, value: Answer): FieldIssue | null {
+    if (field.type === "file") {
+      const minimum = typeof field.validation.minFiles === "number" ? field.validation.minFiles : field.required ? 1 : 0;
+      return documentsFor(field.id).length < minimum ? { code: "required" } : null;
+    }
+    if (field.key === "job_selection" && intent?.type === "general") return null;
+    const rules = field.validation;
+    if (field.type === "checkbox") return field.required && value !== true ? { code: "required" } : null;
+    if (field.type === "multi_select") {
+      const values = Array.isArray(value) ? value : [];
+      if (field.required && values.length === 0) return { code: "required" };
+      const allowed = new Set(optionsFor(field).map((option) => option.value));
+      return values.some((item) => !allowed.has(item)) ? { code: "option" } : null;
+    }
+    const raw = typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
+    if (!raw) return field.required ? { code: "required" } : null;
+    const length = Array.from(raw).length;
+    if (typeof rules.minLength === "number" && length < rules.minLength) return { code: "short", value: rules.minLength };
+    if (typeof rules.maxLength === "number" && length > rules.maxLength) return { code: "long", value: rules.maxLength };
+    if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return { code: "value" };
+    if (field.type === "phone" && (!/^[+0-9()\s.-]+$/.test(raw) || raw.replace(/\D/g, "").length < 7 || raw.replace(/\D/g, "").length > 15)) return { code: "value" };
+    if (field.type === "number") {
+      const number = Number(raw);
+      if (!Number.isFinite(number)) return { code: "value" };
+      if (typeof rules.min === "number" && number < rules.min) return { code: "min", value: rules.min };
+      if (typeof rules.max === "number" && number > rules.max) return { code: "max", value: rules.max };
+    }
+    if (field.type === "date") {
+      const parsedDate = new Date(`${raw}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || !Number.isFinite(parsedDate.valueOf()) || parsedDate.toISOString().slice(0, 10) !== raw) return { code: "date" };
+      if (typeof rules.minDate === "string" && raw < rules.minDate) return { code: "date" };
+      if (typeof rules.maxDate === "string" && raw > rules.maxDate) return { code: "date" };
+    }
+    if (field.key === "job_selection" && intent?.type === "job" && selectedJob && raw === intent.jobId) return null;
+    if (["select", "radio"].includes(field.type) && !optionsFor(field).some((option) => option.value === raw)) return { code: "option" };
+    if (["country", "nationality"].includes(field.type) && !localizedRegionOptions(locale).some((item) => item.code === raw)) return { code: "option" };
+    return null;
+  }
+
+  function setError(field: PublishedField, control: HTMLElement, issue: FieldIssue | null) {
+    const errorId = `application-error-${field.id}`;
+    const existing = stepHost?.querySelector<HTMLElement>(`#${CSS.escape(errorId)}`);
+    if (!issue) {
+      control.removeAttribute("aria-invalid");
+      const describedBy = (control.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && id !== errorId);
+      if (describedBy.length) control.setAttribute("aria-describedby", describedBy.join(" ")); else control.removeAttribute("aria-describedby");
+      if (existing) existing.textContent = "";
+      return;
+    }
+    control.setAttribute("aria-invalid", "true");
+    const describedBy = new Set((control.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
+    describedBy.add(errorId);
+    control.setAttribute("aria-describedby", [...describedBy].join(" "));
+    if (existing) existing.textContent = errorText(issue);
+  }
+
+  function fieldLabel(field: PublishedField, labelElement: HTMLElement) {
+    labelElement.append(document.createTextNode(textFor(field.label, locale)));
+    if (field.required) {
+      const required = document.createElement("span");
+      required.className = "portal-application-required";
+      required.setAttribute("aria-label", copy.required);
+      required.textContent = " *";
+      labelElement.append(required);
+    }
+  }
+
+  function description(field: PublishedField, control: HTMLElement) {
+    const help = textFor(field.helpText, locale);
+    if (!help) return;
+    const helpText = document.createElement("small");
+    helpText.id = `application-help-${field.id}`;
+    helpText.textContent = help;
+    control.setAttribute("aria-describedby", helpText.id);
+    return helpText;
+  }
+
+  function fileDescription(field: PublishedField, wrapper: HTMLElement) {
+    const rules = field.validation;
+    const allowed = Array.isArray(rules.allowedTypes) ? rules.allowedTypes.filter((item): item is string => typeof item === "string") : [];
+    const formats = allowed.map((item) => ({ "application/pdf": "PDF", "image/jpeg": "JPG", "image/png": "PNG" }[item] ?? item)).join(", ");
+    const maxBytes = typeof rules.maxBytes === "number" ? rules.maxBytes : 0;
+    const maxFiles = typeof rules.maxFiles === "number" ? rules.maxFiles : 0;
+    const text = document.createElement("p");
+    text.className = "portal-document-requirement";
+    text.textContent = `${field.required ? copy.requiredDocument : copy.optionalDocument} ${copy.allowedTypes}: ${formats || "—"}. ${copy.maximumSize}: ${maxBytes ? `${(maxBytes / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 })} MB` : "—"}. ${copy.maximumFiles}: ${maxFiles || "—"}.`;
+    wrapper.append(text);
+  }
+
+  function createDropdown(field: PublishedField, initial: Answer) {
+    const options: PublishedOption[] = ["country", "nationality"].includes(field.type)
+      ? localizedRegionOptions(locale).map((item) => ({ value: item.code, label: { [locale]: item.label } }))
+      : optionsFor(field);
+    const multiple = field.type === "multi_select";
+    const host = document.createElement("div"); host.className = "portal-select";
+    const input = document.createElement("input"); input.type = "search"; input.autocomplete = "off";
+    input.className = "portal-application-input portal-select__input"; input.id = `application-field-${field.id}`;
+    input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-haspopup", "listbox"); input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-controls", `application-options-${field.id}`); input.setAttribute("aria-required", String(field.required));
+    input.setAttribute("aria-label", textFor(field.label, locale)); input.dir = "auto";
+    input.placeholder = copy.searchOptions;
+    const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "portal-select__toggle";
+    toggle.setAttribute("aria-label", locale === "ar" ? "عرض الخيارات" : "Show options");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 5.75 4.5 4.5 4.5-4.5"/></svg>';
+    const panel = document.createElement("div"); panel.className = "portal-select__panel";
+    panel.id = `application-options-${field.id}`; panel.setAttribute("role", "listbox"); panel.hidden = true;
+    if (multiple) panel.setAttribute("aria-multiselectable", "true");
+    const selected = new Set<string>(multiple && Array.isArray(initial) ? initial : !multiple && typeof initial === "string" && initial ? [initial] : []);
+    const picked = document.createElement("div"); picked.className = "portal-select__picked"; picked.hidden = !multiple;
+    let activeIndex = -1;
+    let open = false;
+    const labelFor = (option: PublishedOption) => textFor(option.label, locale);
+    const refreshPicked = () => {
+      picked.replaceChildren();
+      for (const value of selected) {
+        const option = options.find((item) => item.value === value); if (!option) continue;
+        const tag = document.createElement("span"); tag.className = "portal-select__tag";
+        const name = document.createElement("span"); name.textContent = labelFor(option);
+        const remove = document.createElement("button"); remove.type = "button";
+        remove.setAttribute("aria-label", `${locale === "ar" ? "إزالة" : "Remove"} ${labelFor(option)}`); remove.textContent = "×";
+        remove.addEventListener("click", () => choose(option, true)); tag.append(name, remove); picked.append(tag);
+      }
+    };
+    const close = () => {
+      open = false; panel.hidden = true; panel.replaceChildren(); input.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); input.value = multiple ? "" : labelFor(options.find((option) => selected.has(option.value)) ?? { value: "", label: {} });
+    };
+    const renderOptions = () => {
+      panel.replaceChildren();
+      const query = input.value.trim().toLocaleLowerCase(locale);
+      const matches = options.filter((option) => !query || labelFor(option).toLocaleLowerCase(locale).includes(query));
+      activeIndex = matches.length ? Math.min(Math.max(activeIndex, 0), matches.length - 1) : -1;
+      if (!matches.length) {
+        const empty = document.createElement("p"); empty.className = "portal-select__empty"; empty.textContent = copy.noOptions; panel.append(empty);
+      }
+      matches.forEach((option, index) => {
+        const item = document.createElement("div"); item.className = "portal-select__option";
+        item.id = `application-option-${field.id}-${index}`; item.setAttribute("role", "option"); item.setAttribute("aria-selected", String(selected.has(option.value)));
+        item.textContent = labelFor(option); item.dir = "auto";
+        if (index === activeIndex) { item.dataset.active = "true"; input.setAttribute("aria-activedescendant", item.id); }
+        item.addEventListener("pointerdown", (event) => event.preventDefault());
+        item.addEventListener("click", () => choose(option, multiple)); panel.append(item);
+      });
+    };
+    const show = () => {
+      if (open) return; open = true; activeIndex = 0; input.value = "";
+      panel.hidden = false; input.setAttribute("aria-expanded", "true"); toggle.setAttribute("aria-expanded", "true"); renderOptions();
+    };
+    function choose(option: PublishedOption, keepOpen: boolean) {
+      if (multiple) {
+        if (selected.has(option.value)) selected.delete(option.value); else selected.add(option.value);
+        setAnswer(field, [...selected]); refreshPicked();
+      } else {
+        selected.clear(); selected.add(option.value); setAnswer(field, option.value);
+      }
+      setError(field, input, validate(field, multiple ? [...selected] : option.value)); markChanged();
+      if (keepOpen) { input.value = ""; activeIndex = 0; renderOptions(); input.focus(); }
+      else { close(); }
+    }
+    input.value = multiple ? "" : labelFor(options.find((option) => selected.has(option.value)) ?? { value: "", label: {} });
+    refreshPicked();
+    input.addEventListener("click", show);
+    input.addEventListener("input", () => { if (!open) show(); renderOptions(); });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault(); if (!open) { show(); return; }
+        const count = panel.querySelectorAll('[role="option"]').length;
+        if (count) activeIndex = (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + count) % count;
+        renderOptions();
+      } else if (event.key === "Enter" && open && activeIndex >= 0) {
+        event.preventDefault(); panel.querySelectorAll<HTMLElement>('[role="option"]')[activeIndex]?.click();
+      } else if (event.key === "Escape" && open) { event.preventDefault(); close(); }
+    });
+    toggle.addEventListener("click", () => { if (open) close(); else { show(); input.focus(); } });
+    host.append(input, toggle, picked, panel);
+    return { host, input };
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".portal-select")) return;
+    root.querySelectorAll<HTMLElement>(".portal-select__input[aria-expanded='true']").forEach((input) => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  });
+
+  function documentsFor(fieldId: string) {
+    return documents.filter((item) => item.fieldId === fieldId);
+  }
+
+  function renderDocumentList(field: PublishedField, host: HTMLElement, status: HTMLElement, input: HTMLInputElement) {
+    host.replaceChildren();
+    const items = documentsFor(field.id);
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.textContent = copy.noDocuments;
+      host.append(empty);
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement("div");
+      row.className = "portal-document-item";
+      const icon = document.createElement("span"); icon.className = "portal-document-item__icon"; icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = '<svg viewBox="0 0 20 20"><path d="M5 2.5h6l4 4v11H5z"/><path d="M11 2.5v4h4M7.5 11h5M7.5 14h5"/></svg>';
+      const filename = document.createElement("span");
+      filename.className = "portal-document-item__name";
+      const name = document.createElement("strong"); name.textContent = item.filename;
+      const size = document.createElement("small"); size.textContent = `${(item.size / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
+      filename.append(name, size);
+      const actions = document.createElement("div"); actions.className = "portal-document-item__actions";
+      const replace = textButton(copy.replaceFile, () => { replacementDocumentId = item.id; input.click(); }, "portal-auth-link");
+      const remove = textButton(copy.removeDocument, () => {
+        void confirmAction({ title: copy.removeDocument, message: copy.confirmRemoveDocument, cancel: copy.cancel,
+          confirm: copy.removeDocument, loading: copy.removingDocument, destructive: true, error: () => copy.uploadFailed }, async () => {
+          await removeDocument(item.id);
+          documents = documents.filter((document) => document.id !== item.id);
+          setError(field, input, validate(field, currentValue(field)));
+          status.textContent = copy.documentRemoved;
+          renderDocumentList(field, host, status, input);
+        });
+      }, "portal-auth-link");
+      actions.append(replace, remove);
+      row.append(icon, filename, actions);
+      host.append(row);
+    }
+  }
+
+  async function uploadFiles(field: PublishedField, input: HTMLInputElement, status: HTMLElement, list: HTMLElement, selected = [...(input.files ?? [])]) {
+    if (!selected.length) return;
+    const rules = field.validation;
+    const maxBytes = typeof rules.maxBytes === "number" ? rules.maxBytes : 10 * 1024 * 1024;
+    const maxFiles = typeof rules.maxFiles === "number" ? rules.maxFiles : 1;
+    uploadInProgress += 1;
+    input.disabled = true;
+    try {
+      for (const file of selected) {
+        const current = documentsFor(field.id);
+        const replace = replacementDocumentId ?? (maxFiles === 1 && current.length ? current[0]?.id : undefined);
+        if (file.size > maxBytes || file.size > 10 * 1024 * 1024 || file.type === "application/pdf" && file.size > 5 * 1024 * 1024) {
+          status.textContent = copy.uploadFailed;
+          break;
+        }
+        status.textContent = copy.uploading;
+        try {
+          const uploaded = await uploadDocument(field.id, file, replace);
+          documents = [...documents.filter((item) => item.id !== replace), uploaded];
+          replacementDocumentId = null;
+          setError(field, input, validate(field, currentValue(field)));
+          status.textContent = copy.uploadSaved;
+          renderDocumentList(field, list, status, input);
+        } catch {
+          replacementDocumentId = null;
+          status.textContent = copy.uploadFailed;
+          break;
+        }
+      }
+    } finally {
+      uploadInProgress -= 1;
+      input.disabled = false;
+      input.value = "";
+    }
+  }
+
+  function renderField(field: PublishedField) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "portal-application-field";
+    wrapper.dataset.fieldKey = field.key;
+    const label = document.createElement("label");
+    label.className = "portal-application-label";
+    fieldLabel(field, label);
+    const value = currentValue(field);
+    let control: HTMLElement;
+
+    if (field.key === "verified_email") {
+      const input = document.createElement("input");
+      input.type = "email";
+      input.readOnly = true;
+      input.value = typeof value === "string" ? value : "";
+      input.autocomplete = "email";
+      input.dir = "ltr";
+      control = input;
+      label.htmlFor = `application-field-${field.id}`;
+      input.id = label.htmlFor;
+      input.className = "portal-application-input";
+      wrapper.append(label, input);
+    } else if (field.key === "job_selection" && intent?.type === "job" && selectedJob) {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.readOnly = true;
+      input.value = selectedJob.title;
+      input.className = "portal-application-input";
+      input.dir = "auto";
+      label.htmlFor = `application-field-${field.id}`;
+      input.id = label.htmlFor;
+      control = input;
+      wrapper.append(label, input);
+    } else if (field.type === "file") {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.id = `application-field-${field.id}`;
+      input.className = "portal-application-input portal-document-input";
+      input.accept = Array.isArray(field.validation.allowedTypes) ? field.validation.allowedTypes.filter((item): item is string => typeof item === "string").join(",") : "";
+      input.multiple = typeof field.validation.maxFiles === "number" && field.validation.maxFiles > 1;
+      input.setAttribute("aria-required", String(field.required));
+      input.setAttribute("aria-label", textFor(field.label, locale));
+      input.hidden = true;
+      label.htmlFor = input.id;
+      const uploadArea = document.createElement("div"); uploadArea.className = "portal-upload-area";
+      uploadArea.tabIndex = 0; uploadArea.setAttribute("role", "group");
+      const uploadIcon = document.createElement("span"); uploadIcon.className = "portal-upload-area__icon"; uploadIcon.setAttribute("aria-hidden", "true");
+      uploadIcon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v5h14v-5"/></svg>';
+      const uploadHint = document.createElement("span"); uploadHint.textContent = copy.dropFile;
+      const choose = textButton(copy.selectFile, () => input.click(), "portal-action portal-action--outline portal-upload-area__button");
+      uploadArea.append(uploadIcon, uploadHint, choose);
+      const list = document.createElement("div");
+      list.className = "portal-document-list";
+      const uploadStatus = document.createElement("p");
+      uploadStatus.className = "portal-document-upload-status";
+      uploadStatus.setAttribute("role", "status");
+      uploadStatus.setAttribute("aria-live", "polite");
+      input.addEventListener("change", () => {
+        if (!input.files?.length) { replacementDocumentId = null; return; }
+        void uploadFiles(field, input, uploadStatus, list);
+      });
+      uploadArea.addEventListener("click", (event) => { if (event.target === uploadArea || event.target === uploadHint || event.target === uploadIcon) input.click(); });
+      uploadArea.addEventListener("keydown", (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === uploadArea) { event.preventDefault(); input.click(); } });
+      uploadArea.addEventListener("dragover", (event) => { event.preventDefault(); uploadArea.classList.add("is-dragging"); });
+      uploadArea.addEventListener("dragleave", (event) => { if (!uploadArea.contains(event.relatedTarget as Node | null)) uploadArea.classList.remove("is-dragging"); });
+      uploadArea.addEventListener("drop", (event) => {
+        event.preventDefault(); uploadArea.classList.remove("is-dragging");
+        const files = [...(event.dataTransfer?.files ?? [])]; if (files.length) void uploadFiles(field, input, uploadStatus, list, files);
+      });
+      wrapper.append(label, uploadArea, input);
+      fileDescription(field, wrapper);
+      renderDocumentList(field, list, uploadStatus, input);
+      wrapper.append(list, uploadStatus);
+      const help = description(field, input);
+      if (help) wrapper.append(help);
+      const uploadError = document.createElement("p"); uploadError.className = "portal-application-field-error";
+      uploadError.id = `application-error-${field.id}`; uploadError.setAttribute("aria-live", "polite"); wrapper.append(uploadError);
+      return wrapper;
+    } else if (["select", "country", "nationality", "multi_select"].includes(field.type)) {
+      const dropdown = createDropdown(field, value);
+      control = dropdown.input;
+      label.htmlFor = dropdown.input.id;
+      wrapper.append(label, dropdown.host);
+    } else if (field.type === "checkbox") {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = `application-field-${field.id}`;
+      label.htmlFor = input.id;
+      input.checked = value === true;
+      control = input;
+      input.addEventListener("change", () => { setAnswer(field, input.checked); setError(field, input, validate(field, input.checked)); });
+      wrapper.classList.add("portal-application-checkbox");
+      wrapper.append(input, label);
+      if (field.key === "consent") {
+        const privacy = document.createElement("button"); privacy.type = "button";
+        privacy.className = "portal-application-privacy-link"; privacy.dataset.privacyOpen = "true";
+        privacy.textContent = copy.privacyNotice; wrapper.append(privacy);
+      }
+    } else if (field.type === "radio") {
+      const group = document.createElement("fieldset");
+      group.className = "portal-application-choice-group";
+      const legend = document.createElement("legend");
+      fieldLabel(field, legend);
+      group.append(legend);
+      const selectedValues = Array.isArray(value) ? value : [];
+      for (const option of optionsFor(field)) {
+        const optionLabel = document.createElement("label");
+        optionLabel.className = "portal-application-choice";
+        const input = document.createElement("input");
+        input.type = field.type === "radio" ? "radio" : "checkbox";
+        input.name = `application-field-${field.id}`;
+        input.value = option.value;
+        input.checked = field.type === "radio" ? value === option.value : selectedValues.includes(option.value);
+        input.addEventListener("change", () => {
+          if (field.type === "radio") setAnswer(field, input.value);
+          else {
+            const next = new Set(Array.isArray(answers[field.id]) ? answers[field.id] as string[] : []);
+            if (input.checked) next.add(input.value); else next.delete(input.value);
+            setAnswer(field, [...next]);
+          }
+          setError(field, group, validate(field, answers[field.id] ?? ""));
+        });
+        optionLabel.append(input, document.createTextNode(textFor(option.label, locale)));
+        group.append(optionLabel);
+      }
+      control = group;
+      wrapper.append(group);
+    } else {
+      const input = field.type === "long_text" ? document.createElement("textarea") : document.createElement("input");
+      if (input instanceof HTMLInputElement) {
+        input.type = field.type === "email" ? "email" : field.type === "phone" ? "tel" : field.type === "number" ? "number" : field.type === "date" ? "date" : "text";
+        if (field.type === "number") input.step = "any";
+        if (field.type === "number" && typeof field.validation.min === "number") input.min = String(field.validation.min);
+        if (field.type === "number" && typeof field.validation.max === "number") input.max = String(field.validation.max);
+        if (field.type === "date" && typeof field.validation.minDate === "string") input.min = field.validation.minDate;
+        if (field.type === "date" && typeof field.validation.maxDate === "string") input.max = field.validation.maxDate;
+      }
+      input.className = "portal-application-input";
+      input.id = `application-field-${field.id}`;
+      input.dir = "auto";
+      input.placeholder = localized(field.placeholder);
+      if (typeof value === "string" || typeof value === "number") input.value = String(value);
+      if (typeof field.validation.minLength === "number") input.minLength = field.validation.minLength;
+      if (typeof field.validation.maxLength === "number") input.maxLength = field.validation.maxLength;
+      label.htmlFor = input.id;
+      control = input;
+      input.addEventListener("input", () => {
+        const value: Answer = field.type === "number" && input.value !== "" ? Number(input.value) : input.value;
+        setAnswer(field, value);
+        setError(field, input, validate(field, value));
+      });
+      wrapper.append(label, input);
+    }
+    control.setAttribute("aria-required", String(field.required));
+    const help = description(field, control);
+    if (help) wrapper.append(help);
+    const errorMessage = document.createElement("p");
+    errorMessage.className = "portal-application-field-error";
+    errorMessage.id = `application-error-${field.id}`;
+    errorMessage.setAttribute("aria-live", "polite");
+    wrapper.append(errorMessage);
+    return wrapper;
+  }
+
+  function issueFor(field: PublishedField): FieldIssue | null {
+    return validate(field, currentValue(field));
+  }
+
+  function validateStep(section: PublishedApplicationForm["sections"][number]) {
+    const issues = section.fields.map((field) => ({ field, issue: issueFor(field) })).filter((item) => item.issue);
+    for (const { field, issue } of issues) {
+      const control = stepHost?.querySelector<HTMLElement>(`[id="application-field-${CSS.escape(field.id)}"], [name="application-field-${CSS.escape(field.id)}"]`) ??
+        stepHost?.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(field.key)}"] fieldset`);
+      if (control && issue) setError(field, control, issue);
+    }
+    const first = issues[0]?.field;
+    if (first) {
+      stepHost?.querySelector<HTMLElement>(`[id="application-field-${CSS.escape(first.id)}"], [name="application-field-${CSS.escape(first.id)}"]`)?.focus();
+      return false;
+    }
+    return true;
+  }
+
+  function displayAnswer(field: PublishedField): string {
+    const value = currentValue(field);
+    if (field.key === "verified_email") return typeof value === "string" ? value : "";
+    if (field.key === "job_selection" && intent?.type === "job" && selectedJob) return selectedJob.title;
+    if (field.type === "file") {
+      const uploaded = documentsFor(field.id);
+      const minimum = typeof field.validation.minFiles === "number" ? field.validation.minFiles : field.required ? 1 : 0;
+      return uploaded.length ? uploaded.map((item) => item.filename).join(", ")
+        : minimum ? copy.requiredDocumentMissing : copy.noDocuments;
+    }
+    if (field.type === "checkbox") return value === true ? copy.consentAccepted : copy.consentNotAccepted;
+    if (field.type === "country" || field.type === "nationality") {
+      return localizedRegionOptions(locale).find((item) => item.code === value)?.label ?? (typeof value === "string" ? value : "");
+    }
+    if (field.type === "multi_select" && Array.isArray(value)) {
+      return value.map((item) => textFor(optionsFor(field).find((option) => option.value === item)?.label ?? {}, locale)).filter(Boolean).join(", ") || copy.noAnswer;
+    }
+    if (["select", "radio"].includes(field.type) && typeof value === "string") {
+      return value ? textFor(optionsFor(field).find((option) => option.value === value)?.label ?? {}, locale) || value : copy.noAnswer;
+    }
+    return typeof value === "number" ? String(value) : typeof value === "string" && value.trim() ? value.trim() : copy.noAnswer;
+  }
+
+  function renderReview() {
+    if (!loadedForm || !stepHost) return;
+    stepHost.replaceChildren();
+    const title = document.createElement("h2");
+    title.tabIndex = -1;
+    title.textContent = copy.review;
+    stepHost.append(title);
+    for (const section of [...loadedForm.sections].sort((a, b) => a.order - b.order)) {
+      const block = document.createElement("section");
+      block.className = "portal-application-review-section";
+      const header = document.createElement("div");
+      header.className = "portal-application-review-heading";
+      const sectionTitle = document.createElement("h3");
+      sectionTitle.textContent = textFor(section.title, locale);
+      const sectionIncomplete = section.fields.some((field) => field.required && Boolean(issueFor(field)));
+      if (sectionIncomplete) sectionTitle.dataset.incomplete = "true";
+      const edit = textButton(copy.editSection, () => {
+        const target = [...(loadedForm?.sections ?? [])].sort((a, b) => a.order - b.order).indexOf(section);
+        if (target >= 0) void navigateToStep(target);
+      }, "portal-auth-link");
+      header.append(sectionTitle, edit);
+      block.append(header);
+      const list = document.createElement("dl");
+      for (const field of [...section.fields].sort((a, b) => a.order - b.order)) {
+        const term = document.createElement("dt");
+        term.textContent = textFor(field.label, locale);
+        const definition = document.createElement("dd");
+        definition.textContent = displayAnswer(field);
+        if (field.type === "file") definition.classList.add("portal-application-review-pending");
+        list.append(term, definition);
+      }
+      block.append(list);
+      stepHost.append(block);
+    }
+    if (!vacancyAvailable) {
+      const vacancyWarning = document.createElement("p");
+      vacancyWarning.className = "portal-application-unavailable";
+      vacancyWarning.setAttribute("role", "status");
+      vacancyWarning.textContent = copy.vacancyUnavailable;
+      stepHost.append(vacancyWarning);
+    }
+    const instructions = document.createElement("p");
+    instructions.className = "portal-application-unavailable";
+    instructions.setAttribute("role", "note");
+    instructions.textContent = locale === "ar"
+      ? "راجع إجاباتك ومستنداتك قبل إرسال الطلب. لن يمكن تعديل الطلب بعد الإرسال."
+      : "Review your answers and documents before submitting. A submitted application cannot be edited.";
+    stepHost.append(instructions);
+  }
+
+  async function submitApplication(button: HTMLButtonElement) {
+    if (submissionPending || !loadedForm) return;
+    const submitCopy = locale === "ar" ? {
+      uploading: "انتظر حتى تنتهي عمليات رفع المستندات.", failed: "تعذر إرسال الطلب. بقيت مسودتك ومستنداتك محفوظة.",
+      success: "تم إرسال طلبك بنجاح وهو الآن قيد المراجعة.", reference: "رقم الطلب", view: "متابعة حالة الطلب",
+      fieldError: "يرجى استكمال الحقول والمستندات المطلوبة.",
+    } : {
+      uploading: "Wait for document uploads to finish.", failed: "The application could not be submitted. Your draft and documents are still saved.",
+      success: "Your application was submitted successfully and is under review.", reference: "Application reference", view: "View application status",
+      fieldError: "Complete the required fields and documents before submitting.",
+    };
+    const successCopy = locale === "ar" ? {
+      heading: "تم إرسال طلبك بنجاح",
+      description: "شكرًا لاهتمامك بالانضمام إلى فريق فودكوم. سيقوم فريق التوظيف بمراجعة طلبك والتواصل معك عند وجود تحديث.",
+      reference: "رقم الطلب", status: "حالة الطلب", copy: "نسخ رقم الطلب", copied: "تم نسخ رقم الطلب.",
+      underReview: "قيد المراجعة", interviewRequested: "مطلوب للمقابلة", interviewScheduled: "تم تحديد موعد المقابلة",
+      accepted: "تم قبول الطلب", notSelected: "لم يتم قبول الطلب", track: "متابعة حالة الطلب", back: "العودة إلى الوظائف",
+    } : {
+      heading: "Your application was submitted successfully",
+      description: "Thank you for your interest in joining the Foodcom team. Our recruitment team will review your application and contact you when there is an update.",
+      reference: "Application reference", status: "Application status", copy: "Copy application reference", copied: "Application reference copied.",
+      underReview: "Under Review", interviewRequested: "Interview Requested", interviewScheduled: "Interview Scheduled",
+      accepted: "Application Accepted", notSelected: "Not Selected", track: "Track Application", back: "Back to Jobs",
+    };
+    if (uploadInProgress) { if (error) { error.textContent = submitCopy.uploading; error.hidden = false; } return; }
+    const sections = [...loadedForm.sections].sort((a, b) => a.order - b.order);
+    for (let index = 0; index < sections.length; index += 1) {
+      const section = sections[index];
+      if (section && section.fields.some((field) => issueFor(field))) {
+        await navigateToStep(index);
+        if (section) validateStep(section);
+        return;
+      }
+    }
+    if (!vacancyAvailable) { if (error) { error.textContent = copy.vacancyUnavailable; error.hidden = false; } return; }
+    if (!await flushSave()) return;
+    await confirmAction({ title: copy.submitTitle, message: copy.submitMessage, cancel: copy.backReview,
+      confirm: copy.submitConfirm, loading: copy.submitLoading, error: (caught) => caught instanceof Error ? caught.message : submitCopy.failed }, async () => {
+      submissionPending = true; button.disabled = true; button.setAttribute("aria-busy", "true");
+      try {
+        const result = await submitCurrentApplication();
+        clearApplicationIntent();
+        if (status) status.hidden = true;
+        if (content) {
+          const success = document.createElement("section"); success.className = "portal-application-success";
+          const mark = document.createElement("div"); mark.className = "portal-application-success__mark"; mark.setAttribute("aria-hidden", "true");
+          const check = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          check.setAttribute("viewBox", "0 0 48 48"); check.setAttribute("fill", "none");
+          const checkPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          checkPath.setAttribute("d", "m14 24 7 7 14-15"); checkPath.setAttribute("stroke", "currentColor");
+          checkPath.setAttribute("stroke-width", "3.5"); checkPath.setAttribute("stroke-linecap", "round"); checkPath.setAttribute("stroke-linejoin", "round");
+          check.append(checkPath); mark.append(check);
+          const title = document.createElement("h1"); title.className = "portal-application-success__title"; title.textContent = successCopy.heading;
+          const description = document.createElement("p"); description.className = "portal-application-success__description"; description.textContent = successCopy.description;
+          const summary = document.createElement("dl"); summary.className = "portal-application-success__summary";
+          const referenceLabel = document.createElement("dt"); referenceLabel.textContent = successCopy.reference;
+          const referenceDetails = document.createElement("dd"); referenceDetails.className = "portal-application-success__reference";
+          const referenceValue = document.createElement("bdi"); referenceValue.dir = "ltr"; referenceValue.textContent = result.application.reference;
+          const copyButton = document.createElement("button"); copyButton.type = "button"; copyButton.className = "portal-application-success__copy";
+          copyButton.setAttribute("aria-label", successCopy.copy); copyButton.title = successCopy.copy;
+          const copyIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg"); copyIcon.setAttribute("viewBox", "0 0 24 24"); copyIcon.setAttribute("aria-hidden", "true");
+          const copyPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          copyPath.setAttribute("d", "M8 8V5.8C8 4.8 8.8 4 9.8 4h8.4c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H16M5.8 8h8.4c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H5.8c-1 0-1.8-.8-1.8-1.8V9.8C4 8.8 4.8 8 5.8 8Z");
+          copyPath.setAttribute("fill", "none"); copyPath.setAttribute("stroke", "currentColor"); copyPath.setAttribute("stroke-width", "1.7");
+          copyPath.setAttribute("stroke-linecap", "round"); copyPath.setAttribute("stroke-linejoin", "round"); copyIcon.append(copyPath); copyButton.append(copyIcon);
+          const copyFeedback = document.createElement("span"); copyFeedback.className = "portal-application-success__copy-feedback";
+          copyFeedback.setAttribute("role", "status"); copyFeedback.setAttribute("aria-live", "polite");
+          copyButton.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(result.application.reference); copyFeedback.textContent = successCopy.copied; }
+            catch { copyFeedback.textContent = locale === "ar" ? "تعذر نسخ رقم الطلب." : "Could not copy the application reference."; }
+          });
+          referenceDetails.append(referenceValue, copyButton, copyFeedback);
+          const statusLabel = document.createElement("dt"); statusLabel.textContent = successCopy.status;
+          const statusDetails = document.createElement("dd");
+          const statusBadge = document.createElement("span"); statusBadge.className = `portal-application-success__status portal-application-success__status--${result.application.status}`;
+          const statusLabels = { under_review: successCopy.underReview, interview_requested: successCopy.interviewRequested,
+            interview_scheduled: successCopy.interviewScheduled, accepted: successCopy.accepted, not_selected: successCopy.notSelected };
+          statusBadge.textContent = statusLabels[result.application.status]; statusDetails.append(statusBadge);
+          summary.append(referenceLabel, referenceDetails, statusLabel, statusDetails);
+          const actions = document.createElement("div"); actions.className = "portal-application-success__actions";
+          const track = document.createElement("a"); track.className = "portal-action"; track.href = `/${locale}/my-application/`; track.textContent = successCopy.track;
+          const back = document.createElement("a"); back.className = "portal-action portal-action--outline"; back.href = `/${locale}/`; back.textContent = successCopy.back;
+          actions.append(track, back); success.append(mark, title, description, summary, actions); content.replaceChildren(success);
+        }
+      } catch (caught) {
+        if (caught instanceof CandidateApiError && caught.code === "APPLICATION_VALIDATION_FAILED") throw new Error(submitCopy.fieldError);
+        if (caught instanceof CandidateApiError && caught.code === "VACANCY_UNAVAILABLE") throw new Error(copy.vacancyUnavailable);
+        throw new Error(submitCopy.failed);
+      } finally { submissionPending = false; button.disabled = false; button.removeAttribute("aria-busy"); }
+    });
+  }
+
+  async function navigateToStep(target: number, validateCurrent = false) {
+    if (!loadedForm || target < 0 || target > loadedForm.sections.length) return;
+    const sections = [...loadedForm.sections].sort((a, b) => a.order - b.order);
+    const current = sections[currentStep];
+    if (validateCurrent && current && !validateStep(current)) return;
+    const previous = currentStep;
+    currentStep = target;
+    if (currentStep !== previous) markChanged();
+    if (!await flushSave()) { currentStep = previous; return; }
+    renderStep();
+    stepHost?.querySelector<HTMLElement>("h2")?.focus();
+  }
+
+  function renderStep() {
+    if (!loadedForm || !stepHost || !actions || !heading || !progress || !navigation || !content) return;
+    content.hidden = false;
+    if (status) status.hidden = true;
+    if (error) error.hidden = true;
+    if (retry) retry.hidden = true;
+    const sections = [...loadedForm.sections].sort((a, b) => a.order - b.order);
+    const totalSteps = sections.length + 1;
+    const reviewing = currentStep >= sections.length;
+    stepHost.replaceChildren();
+    if (reviewing) {
+      renderReview();
+    } else {
+      const section = sections[currentStep];
+      if (!section) return;
+      const sectionHeading = document.createElement("h2");
+      sectionHeading.tabIndex = -1;
+      sectionHeading.textContent = textFor(section.title, locale);
+      stepHost.append(sectionHeading);
+      const sectionDescription = textFor(section.description, locale);
+      if (sectionDescription) {
+        const description = document.createElement("p");
+        description.textContent = sectionDescription;
+        stepHost.append(description);
+      }
+      for (const field of [...section.fields].sort((a, b) => a.order - b.order)) stepHost.append(renderField(field));
+    }
+    progress.replaceChildren();
+    const progressText = document.createElement("span");
+    progressText.textContent = `${copy.step} ${currentStep + 1} ${copy.of} ${totalSteps}`;
+    const progressBar = document.createElement("progress");
+    progressBar.max = totalSteps;
+    progressBar.value = currentStep + 1;
+    progressBar.setAttribute("aria-label", progressText.textContent);
+    progress.append(progressText, progressBar);
+    navigation.replaceChildren();
+    for (let index = 0; index < sections.length; index += 1) {
+      const item = document.createElement("span");
+      const section = sections[index];
+      if (!section) continue;
+      item.className = index === currentStep ? "portal-application-step-current" : index < currentStep ? "portal-application-step-complete" : "portal-application-step-upcoming";
+      item.textContent = textFor(section.title, locale);
+      if (index === currentStep) item.setAttribute("aria-current", "step");
+      if (index < currentStep) {
+        const button = textButton(item.textContent, () => { void navigateToStep(index); }, "portal-application-step-link");
+        button.setAttribute("aria-label", `${copy.editSection}: ${item.textContent}`);
+        navigation.append(button);
+      } else navigation.append(item);
+    }
+    actions.replaceChildren();
+    if (currentStep > 0) actions.append(textButton(copy.previous, () => { void navigateToStep(currentStep - 1); }, "portal-action portal-action--outline"));
+    if (reviewing) {
+      const submit = document.createElement("button"); submit.type = "button"; submit.className = "portal-action portal-action-primary";
+      submit.textContent = locale === "ar" ? "إرسال طلب التوظيف" : "Submit application";
+      submit.addEventListener("click", () => { void submitApplication(submit); });
+      actions.append(submit);
+    }
+    if (!reviewing) {
+      actions.append(textButton(copy.next, async () => {
+        const session = await getCandidateSession(true).catch(() => null);
+        if (!session) { window.location.assign(`/${locale}/login/`); return; }
+        await navigateToStep(currentStep + 1, true);
+      }));
+    }
+  }
+
+  async function loadApplication() {
+    if (!root || !status || !error || !retry || !back || !content || !heading || !context || !progress || !navigation || !formElement || !stepHost || !actions) return;
+    status.hidden = false;
+    status.textContent = copy.loading;
+    error.hidden = true;
+    retry.hidden = true;
+    content.hidden = true;
+    const session = await getCandidateSession(true).catch(() => null);
+    if (!session) {
+      window.location.replace(`/${locale}/login/`);
+      return;
+    }
+    try {
+      await getSubmittedApplication();
+      clearApplicationIntent();
+      window.location.replace(`/${locale}/my-application/`);
+      return;
+    } catch (caught) {
+      if (!(caught instanceof CandidateApiError && caught.status === 404)) {
+        if (caught instanceof CandidateApiError && caught.status === 401) window.location.replace(`/${locale}/login/`);
+        else showFailure(copy.unavailable, false);
+        return;
+      }
+    }
+    incomingIntent = readApplicationIntent();
+    if (incomingIntent && incomingIntent.locale !== locale) { window.location.replace(`/${incomingIntent.locale}/apply/`); return; }
+    candidateEmail = session.email;
+    let existing: DraftPayload | null = null;
+    try {
+      existing = await getCurrentDraft();
+    } catch (caught) {
+      if (!(caught instanceof CandidateApiError && caught.status === 404)) {
+        if (caught instanceof CandidateApiError && caught.status === 401) { window.location.replace(`/${locale}/login/`); return; }
+        showFailure(caught instanceof CandidateApiError && caught.code === "APPLICATION_FORM_UNAVAILABLE" ? copy.unpublished : copy.unavailable);
+        return;
+      }
+    }
+    if (existing) {
+      if (incomingIntent && (existing.draft.intent.type !== incomingIntent.type ||
+          (incomingIntent.type === "job" && existing.draft.intent.jobId !== incomingIntent.jobId))) {
+        showDraftChoice(existing, session.email);
+        return;
+      }
+      hydrateDraft(existing, session.email);
+      return;
+    }
+    if (!incomingIntent) { showFailure(copy.intentInvalid, false); return; }
+    try {
+      const created = await startDraft(incomingIntent);
+      hydrateDraft(created, session.email);
+    } catch (caught) {
+      showFailure(caught instanceof CandidateApiError && caught.code === "VACANCY_UNAVAILABLE" ? copy.vacancyUnavailable : copy.unavailable);
+      return;
+    }
+    formElement.addEventListener("submit", (event) => event.preventDefault());
+    window.addEventListener("beforeunload", (event) => {
+      if (!dirty && uploadInProgress === 0) return;
+      event.preventDefault();
+    });
+  }
+
+  formElement?.addEventListener("input", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && (target.readOnly || target.type === "file")) return;
+    if (target instanceof HTMLElement && target.closest("[data-field-key]")) markChanged();
+  });
+  formElement?.addEventListener("change", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && (target.readOnly || target.type === "file")) return;
+    if (target instanceof HTMLElement && target.closest("[data-field-key]")) markChanged();
+  });
+  retry?.addEventListener("click", () => { void loadApplication(); });
+  saveRetry?.addEventListener("click", async () => {
+    if (saveConflict) {
+      void confirmAction({ title: copy.reloadDraft, message: copy.saveConflict, cancel: copy.cancel,
+        confirm: copy.reloadDraft, loading: copy.saving, error: () => copy.saveFailed }, async () => {
+        hydrateDraft(await getCurrentDraft(), candidateEmail);
+      });
+    } else await flushSave();
+  });
+  void loadApplication();
+</script>

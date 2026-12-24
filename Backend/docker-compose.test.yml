@@ -28,7 +28,13 @@ services:
       AI_MODE: "off"
       CAREERS_MODE: "off"
     networks: [private_db]
+    volumes:
+      - ../Foodcom_website:/srv/Foodcom_website:ro
     depends_on:
       test-db:
         condition: service_healthy
     command: ["pytest", "-q", "-p", "no:cacheprovider"]
+
+networks:
+  private_db:
+    internal: true

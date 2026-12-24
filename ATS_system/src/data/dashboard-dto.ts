@@ -2,6 +2,8 @@ import type { AIProvider, ExtractedResume, ResumeStatus } from '../domain/recrui
 
 export type Locale = 'ar' | 'en'
 export interface PageQuery { page: number; pageSize: 10 | 25 | 50; q?: string; field?: string }
+export type CandidateApplicationStatus = 'received' | 'underReview' | 'closed' | 'interviewRequested' | 'interviewScheduled' | 'accepted' | 'notSelected'
+export interface CandidateQuery extends PageQuery { applicationStatus?: CandidateApplicationStatus }
 export interface TaskQuery extends PageQuery { status?: ResumeStatus; provider?: AIProvider | 'unassigned' }
 export type OverviewRange = '7' | '30' | '90' | 'all'
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number; totalPages: number; asOf: string | null }
@@ -23,6 +25,7 @@ export type CandidateRow = CandidateIdentity['submitted'] & {
   skills: string[] | null
   applicationCount: number | null
   latestApplicationId: string | null
+  applicationStatus: CandidateApplicationStatus | null
   resumeId: string | null
   appliedAt: string | null
   analysisStatus: ResumeStatus | null
@@ -43,7 +46,13 @@ export interface ApplicationSummary {
   candidateId: string
   submittedAt: string | null
   preferredField: string | null
-  status: 'received' | 'underReview' | 'closed' | null
+  status: 'received' | 'underReview' | 'closed' | 'interviewRequested' | 'interviewScheduled' | 'accepted' | 'notSelected' | null
+  dynamicResponse?: {
+    reference: string; formVersion: number; submittedAt: string | null;
+    answers: Record<string, unknown>; configuration: { title?: Record<string, string>; sections?: Array<Record<string, unknown>> };
+    documents: Array<{ id: string; fieldId: string; fieldKey: string; filename: string; mediaType: string;
+      size: number; uploadedAt: string | null; downloadUrl: string | null }>;
+  } | null
   resume: ResumeMetadata | null
 }
 

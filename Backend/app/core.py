@@ -13,8 +13,8 @@ ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
 
 
 class Problem(Exception):
-    def __init__(self, status: int, code: str, headers: dict | None = None):
-        self.status, self.code, self.headers = status, code, headers
+    def __init__(self, status: int, code: str, headers: dict | None = None, details: dict | None = None):
+        self.status, self.code, self.headers, self.details = status, code, headers, details
 
 
 def envelope(data):

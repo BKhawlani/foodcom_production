@@ -1,0 +1,323 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import PortalLayout from "../layouts/PortalLayout.astro";
+import PortalHeader from "./PortalHeader.astro";
+import PortalFooter from "./PortalFooter.astro";
+import { authCopy, type AuthCopy } from "../auth-copy.ts";
+import { Eye, EyeOff } from "@lucide/astro";
+
+type Mode = "login" | "register" | "verify" | "forgot" | "reset";
+interface Props { locale: Locale; mode: Mode }
+const { locale, mode } = Astro.props;
+const text = authCopy[locale] as AuthCopy;
+const continueParam = Astro.url.searchParams.get("continue") === "my-application" ? "?continue=my-application" : "";
+const titles = { login: text.loginTitle, register: text.registerTitle, verify: text.verifyTitle, forgot: text.forgotTitle, reset: text.resetTitle };
+const intros = { login: text.loginIntro, register: text.registerIntro, verify: text.verifyIntro, forgot: text.forgotIntro, reset: text.resetIntro };
+---
+
+<PortalLayout locale={locale} title={`${titles[mode]} | Foodcom Careers`}>
+  <main id="main-content" class="portal-auth-main">
+    <PortalHeader {locale} />
+    <section class="portal-auth-card" aria-labelledby="auth-title">
+      <h1 id="auth-title">{titles[mode]}</h1>
+      <p class="portal-auth-intro">{intros[mode]}</p>
+      <p class="portal-auth-feedback" data-auth-feedback role="status" aria-live="polite" hidden></p>
+      <form data-auth-form={mode} data-locale={locale} novalidate>
+        {(mode === "login" || mode === "register" || mode === "verify" || mode === "forgot") && <label class="portal-auth-field">
+          <span>{text.email}</span>
+          <input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required dir="ltr" data-auth-email />
+        </label>}
+
+        {mode === "login" && <div class="portal-auth-field">
+          <label for="login-password">{text.password}</label>
+          <div class="portal-password-control">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="256" required dir="ltr" data-password />
+            <button class="portal-password-toggle" type="button" data-password-toggle="login-password" aria-label={text.showPassword} aria-pressed="false">
+              <Eye size={18} stroke-width={1.8} data-eye-show aria-hidden="true" />
+              <EyeOff size={18} stroke-width={1.8} data-eye-hide aria-hidden="true" style="display: none" />
+            </button>
+          </div>
+        </div>}
+
+        {mode === "register" && <>
+          <div class="portal-auth-field">
+            <label for="register-password">{text.password}</label>
+            <div class="portal-password-control">
+              <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required dir="ltr" data-password aria-describedby="register-password-rule" />
+              <button class="portal-password-toggle" type="button" data-password-toggle="register-password" aria-label={text.showPassword} aria-pressed="false">
+                <Eye size={18} stroke-width={1.8} data-eye-show aria-hidden="true" />
+                <EyeOff size={18} stroke-width={1.8} data-eye-hide aria-hidden="true" style="display: none" />
+              </button>
+            </div>
+            <small id="register-password-rule">{text.passwordRule}</small>
+          </div>
+          <label class="portal-auth-field">
+            <span>{text.confirmPassword}</span>
+            <div class="portal-password-control">
+              <input id="register-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required dir="ltr" data-password />
+              <button class="portal-password-toggle" type="button" data-password-toggle="register-confirm-password" aria-label={text.showPassword} aria-pressed="false">
+                <Eye size={18} stroke-width={1.8} data-eye-show aria-hidden="true" />
+                <EyeOff size={18} stroke-width={1.8} data-eye-hide aria-hidden="true" style="display: none" />
+              </button>
+            </div>
+          </label>
+          <div data-candidate-challenge aria-live="polite"></div>
+        </>}
+
+        {mode === "verify" && <label class="portal-auth-field">
+          <span>{text.code}</span>
+          <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required dir="ltr" data-otp />
+        </label>}
+
+        {mode === "reset" && <>
+          <div class="portal-auth-field">
+            <label for="reset-password">{text.newPassword}</label>
+            <div class="portal-password-control">
+              <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required dir="ltr" data-password aria-describedby="reset-password-rule" />
+              <button class="portal-password-toggle" type="button" data-password-toggle="reset-password" aria-label={text.showPassword} aria-pressed="false">
+                <Eye size={18} stroke-width={1.8} data-eye-show aria-hidden="true" />
+                <EyeOff size={18} stroke-width={1.8} data-eye-hide aria-hidden="true" style="display: none" />
+              </button>
+            </div>
+            <small id="reset-password-rule">{text.passwordRule}</small>
+          </div>
+          <label class="portal-auth-field">
+            <span>{text.confirmPassword}</span>
+            <div class="portal-password-control">
+              <input id="reset-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required dir="ltr" data-password />
+              <button class="portal-password-toggle" type="button" data-password-toggle="reset-confirm-password" aria-label={text.showPassword} aria-pressed="false">
+                <Eye size={18} stroke-width={1.8} data-eye-show aria-hidden="true" />
+                <EyeOff size={18} stroke-width={1.8} data-eye-hide aria-hidden="true" style="display: none" />
+              </button>
+            </div>
+          </label>
+        </>}
+
+        <button class="portal-action portal-auth-submit" type="submit" data-auth-submit>
+          {mode === "login" ? text.submitLogin : mode === "register" ? text.submitRegister : mode === "verify" ? text.submitVerify : mode === "forgot" ? text.submitForgot : text.submitReset}
+        </button>
+      </form>
+
+      {mode === "verify" && <div class="portal-auth-secondary">
+        <button type="button" class="portal-auth-link" data-resend disabled>{text.resend}</button>
+        <span data-resend-countdown role="status" aria-live="polite"></span>
+      </div>}
+
+      <nav class="portal-auth-links" aria-label={locale === "ar" ? "روابط الحساب" : locale === "tr" ? "Hesap bağlantıları" : locale === "id" ? "Tautan akun" : "Account links"}>
+        {mode === "login" && <>
+          <a href={`/${locale}/forgot-password/${continueParam}`}>{text.forgotLink}</a>
+          <a href={`/${locale}/register/${continueParam}`}>{text.registerLink}</a>
+        </>}
+        {mode === "register" && <a href={`/${locale}/login/${continueParam}`}>{text.loginLink}</a>}
+        {(mode === "verify" || mode === "forgot" || mode === "reset") && <a href={`/${locale}/login/${continueParam}`}>{text.backToLogin}</a>}
+      </nav>
+    </section>
+    <PortalFooter {locale} />
+  </main>
+</PortalLayout>
+
+<script>
+  import {
+    CandidateApiError, clearPendingEmail, confirmVerification, getCandidateAuthConfig, getCandidateSession, loginCandidate,
+    readPendingEmail, registerCandidate, requestPasswordRecovery, requestVerification,
+    resetCandidatePassword, savePendingEmail, VERIFICATION_RESEND_KEY,
+  } from "../auth-client.ts";
+  import { authCopy } from "../auth-copy.ts";
+  import { getTurnstileToken } from "../../services/careers-turnstile.ts";
+  import { clearApplicationIntent, readApplicationIntent } from "../../services/application-intent.ts";
+  import { getSubmittedApplication } from "../application-tracking-client.ts";
+
+  const form = document.querySelector<HTMLFormElement>("[data-auth-form]");
+  const mode = form?.dataset.authForm ?? "";
+  const locale = (form?.dataset.locale ?? "ar") as keyof typeof authCopy;
+  const copy = authCopy[locale];
+  const configuredCooldown = Number(import.meta.env.PUBLIC_CANDIDATE_OTP_RESEND_COOLDOWN_SECONDS ?? "60");
+  const cooldown = Number.isInteger(configuredCooldown) && configuredCooldown >= 30 && configuredCooldown <= 3600 ? configuredCooldown : 60;
+  const continueToApplication = new URLSearchParams(location.search).get("continue") === "my-application" || (() => {
+    try { return sessionStorage.getItem("foodcom.candidate.continue") === "my-application"; } catch { return false; }
+  })();
+  if (continueToApplication) { try { sessionStorage.setItem("foodcom.candidate.continue", "my-application"); } catch { /* Continue query remains available. */ } }
+  const feedback = document.querySelector<HTMLElement>("[data-auth-feedback]");
+  const submit = document.querySelector<HTMLButtonElement>("[data-auth-submit]");
+  if (form && feedback && submit) {
+    const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+    const show = (message: string) => { feedback.textContent = message; feedback.hidden = false; };
+    const clear = () => { feedback.textContent = ""; feedback.hidden = true; };
+    const messageFor = (error: unknown, fallback: string) => {
+      if (!(error instanceof CandidateApiError)) return copy.unavailable;
+      if (error.status === 429 || error.code === "RATE_LIMITED") return copy.rateLimited;
+      if (mode === "login" && error.status === 401) return copy.genericLoginError;
+      if (mode === "verify" && error.code === "INVALID_VERIFICATION_CODE") return copy.invalidCode;
+      if (mode === "reset" && error.code === "INVALID_RECOVERY_TOKEN") return copy.invalidRecovery;
+      if (["verification", "verification_unavailable"].includes(error.code)) return copy.unavailable;
+      if (["AUTHENTICATION_UNAVAILABLE", "EMAIL_DELIVERY_FAILED"].includes(error.code) || error.status >= 500) return copy.unavailable;
+      return fallback;
+    };
+    const destination = async () => {
+      try {
+        await getSubmittedApplication();
+        clearApplicationIntent();
+        try { sessionStorage.removeItem("foodcom.candidate.continue"); } catch { /* Fixed destination remains safe. */ }
+        return `/${locale}/my-application/`;
+      } catch (error) {
+        if (!(error instanceof CandidateApiError && error.status === 404)) throw error;
+      }
+      const intent = readApplicationIntent();
+      if (intent) return `/${intent.locale}/apply/`;
+      if (continueToApplication) {
+        try { sessionStorage.removeItem("foodcom.candidate.continue"); } catch { /* Fixed destination is still safe. */ }
+        return `/${locale}/my-application/`;
+      }
+      return `/${locale}/`;
+    };
+    const busy = (value: boolean) => { submit.disabled = value; form.setAttribute("aria-busy", String(value)); };
+    const isStrongPassword = (value: string) => Array.from(value).length >= 8 && Array.from(value).length <= 256 &&
+      /\p{Lu}/u.test(value) && /\p{Ll}/u.test(value) && /\p{Nd}/u.test(value) && /[\p{P}\p{S}]/u.test(value);
+
+    form.querySelectorAll<HTMLButtonElement>("[data-password-toggle]").forEach((toggle) => {
+      toggle.addEventListener("click", () => {
+        const passwordInput = document.getElementById(toggle.dataset.passwordToggle ?? "") as HTMLInputElement | null;
+        if (!passwordInput) return;
+        const showPassword = passwordInput.type === "password";
+        passwordInput.type = showPassword ? "text" : "password";
+        toggle.setAttribute("aria-pressed", String(showPassword));
+        toggle.setAttribute("aria-label", showPassword ? copy.hidePassword : copy.showPassword);
+        const eye = toggle.querySelector<HTMLElement>("[data-eye-show]");
+        const eyeOff = toggle.querySelector<HTMLElement>("[data-eye-hide]");
+        if (eye) eye.style.display = showPassword ? "none" : "";
+        if (eyeOff) eyeOff.style.display = showPassword ? "" : "none";
+      });
+    });
+
+    if (["register", "verify", "forgot"].includes(mode)) {
+      const email = input("email");
+      if (email && mode === "verify") email.value = readPendingEmail();
+    }
+
+    if (mode === "login" || mode === "register") {
+      const verified = new URLSearchParams(location.search).get("verified");
+      const reset = new URLSearchParams(location.search).get("reset");
+      if (mode === "login" && verified === "1") show(copy.verifiedSuccess);
+      else if (mode === "login" && reset === "1") show(copy.resetSuccess);
+      getCandidateSession().then(async (session) => { if (session) location.replace(await destination()); }).catch(() => {
+        if (mode === "login") show(copy.sessionUnavailable);
+      });
+    }
+
+    if (mode === "reset") {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const token = params.get("token") ?? "";
+      history.replaceState(null, "", location.pathname);
+      if (!/^[a-f0-9]{64}$/.test(token)) {
+        show(copy.invalidRecovery);
+        submit.disabled = true;
+      }
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        clear();
+        const password = input("password")?.value ?? "";
+        const confirmation = input("confirmPassword")?.value ?? "";
+        if (password !== confirmation) return show(copy.passwordMismatch);
+        if (!isStrongPassword(password)) return show(copy.passwordInvalid);
+        busy(true);
+        try {
+          await resetCandidatePassword(token, password);
+          form.reset();
+          location.assign(`/${locale}/login/?reset=1${continueToApplication ? "&continue=my-application" : ""}`);
+        } catch (error) { show(messageFor(error, copy.invalidRecovery)); }
+        finally { busy(false); }
+      });
+    }
+
+    if (mode === "login") form.addEventListener("submit", async (event) => {
+      event.preventDefault(); clear();
+      const email = input("email")?.value.trim() ?? "";
+      const password = input("password")?.value ?? "";
+      if (!form.reportValidity()) return;
+      busy(true);
+      try { await loginCandidate(email, password); location.assign(await destination()); }
+      catch (error) { show(messageFor(error, copy.genericLoginError)); }
+      finally { busy(false); }
+    });
+
+    if (mode === "register") form.addEventListener("submit", async (event) => {
+      event.preventDefault(); clear();
+      const email = input("email")?.value.trim() ?? "";
+      const password = input("password")?.value ?? "";
+      if (!form.reportValidity()) return;
+      if (!isStrongPassword(password)) return show(copy.passwordInvalid);
+      if (password !== (input("confirmPassword")?.value ?? "")) return show(copy.passwordMismatch);
+      busy(true);
+      try {
+        const challenge = await getCandidateAuthConfig();
+        let turnstileToken: string | undefined;
+        if (challenge.turnstileRequired) {
+          const container = form.querySelector<HTMLElement>("[data-candidate-challenge]");
+          if (!challenge.turnstileSiteKey || !container) throw new Error("Candidate challenge unavailable");
+          turnstileToken = await getTurnstileToken(container, challenge.turnstileSiteKey, locale, { action: "candidate_register" });
+        }
+        await registerCandidate(email, password, locale, turnstileToken);
+        savePendingEmail(email);
+        try { sessionStorage.setItem(VERIFICATION_RESEND_KEY, String(Date.now() + Math.max(30, cooldown) * 1000)); } catch { /* Backend cooldown remains authoritative. */ }
+        location.assign(`/${locale}/verify-email/?sent=1${continueToApplication ? "&continue=my-application" : ""}`);
+      } catch (error) { show(messageFor(error, copy.unknownError)); }
+      finally { busy(false); }
+    });
+
+    if (mode === "verify") {
+      if (new URLSearchParams(location.search).get("sent") === "1") show(copy.registerSuccess);
+      const email = input("email");
+      const resend = form.parentElement?.querySelector<HTMLButtonElement>("[data-resend]");
+      const countdown = form.parentElement?.querySelector<HTMLElement>("[data-resend-countdown]");
+      let timer = 0;
+      const updateCountdown = () => {
+        let until = 0;
+        try { until = Number(sessionStorage.getItem(VERIFICATION_RESEND_KEY) ?? 0); } catch { /* Continue with no local timer. */ }
+        const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+        if (resend) resend.disabled = seconds > 0;
+        if (countdown) countdown.textContent = seconds > 0 ? copy.resendWait.replace("{seconds}", String(seconds)) : copy.resendReady;
+        if (seconds > 0) timer = window.setTimeout(updateCountdown, 1000);
+      };
+      updateCountdown();
+      resend?.addEventListener("click", async () => {
+        if (resend.disabled || !email?.value.trim()) { email?.focus(); return; }
+        resend.disabled = true;
+        clear();
+        try {
+          await requestVerification(email.value.trim());
+          try { sessionStorage.setItem(VERIFICATION_RESEND_KEY, String(Date.now() + Math.max(30, cooldown) * 1000)); } catch { /* Backend cooldown remains authoritative. */ }
+          show(copy.verifySent);
+          window.clearTimeout(timer);
+          updateCountdown();
+        } catch (error) { show(messageFor(error, copy.unknownError)); resend.disabled = false; }
+      });
+      input("code")?.addEventListener("input", (event) => {
+        const target = event.currentTarget as HTMLInputElement;
+        target.value = target.value.replace(/[^0-9]/g, "").slice(0, 6);
+      });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault(); clear();
+        const address = email?.value.trim() ?? "";
+        const code = input("code")?.value.trim() ?? "";
+        if (!form.reportValidity() || !/^[0-9]{6}$/.test(code)) return show(copy.codeInvalid);
+        busy(true);
+        try {
+          await confirmVerification(address, code);
+          clearPendingEmail();
+          location.assign(`/${locale}/login/?verified=1${continueToApplication ? "&continue=my-application" : ""}`);
+        } catch (error) { show(messageFor(error, copy.invalidCode)); }
+        finally { busy(false); }
+      });
+    }
+
+    if (mode === "forgot") form.addEventListener("submit", async (event) => {
+      event.preventDefault(); clear();
+      const email = input("email")?.value.trim() ?? "";
+      if (!form.reportValidity()) return;
+      busy(true);
+      try { await requestPasswordRecovery(email); show(copy.genericRecovery); form.reset(); }
+      catch (error) { show(messageFor(error, copy.unknownError)); }
+      finally { busy(false); }
+    });
+  }
+</script>

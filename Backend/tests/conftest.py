@@ -53,6 +53,11 @@ def db_settings(monkeypatch, tmp_path):
         "CONTACT_MODE": "synthetic", "CONTACT_PRIVACY_NOTICE_VERSION": "contact-v1", "CONTACT_LIMIT": "30",
         "CONTACT_NON_CONSENT_APPROVED": "false", "CONTACT_TURNSTILE_SITE_KEY": "",
         "CONTACT_TURNSTILE_SECRET_KEY": "",
+        "CANDIDATE_ALLOWED_ORIGIN": ORIGIN, "CANDIDATE_PORTAL_URL": "http://localhost:4321",
+        "CANDIDATE_TOKEN_HMAC_KEY": "synthetic-test-key-at-least-32-bytes-long",
+        "EMAIL_PROVIDER": "mock", "SMTP_HOST": "smtp.gmail.com", "SMTP_PORT": "587",
+        "SMTP_USERNAME": "", "SMTP_PASSWORD": "", "SMTP_FROM_EMAIL": "careers@example.test",
+        "SMTP_FROM_NAME": "Foodcom Careers", "SMTP_STARTTLS": "true", "SMTP_TIMEOUT_SECONDS": "3",
     }
     for key, value in values.items():
         monkeypatch.setenv(key, value)

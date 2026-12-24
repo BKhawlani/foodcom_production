@@ -8,6 +8,7 @@ const pageLabels: Partial<Record<string, MessageKey>> = {
   'content-branding-footer': 'cmsBrandingFooter', 'content-media': 'cmsMediaLibrary',
   'content-revisions': 'cmsRevisionHistory', 'ats-users': 'atsUsers',
   inquiries: 'inquiryModule',
+  'application-form': 'applicationFormTitle',
   dashboard: 'overview',
   candidates: 'candidates',
   candidate: 'candidate',

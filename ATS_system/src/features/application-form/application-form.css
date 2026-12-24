@@ -1,0 +1,138 @@
+.application-form-page { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.application-form-header { position: sticky; inset-block-start: var(--topbar); z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-inline-size: 0; padding-block: var(--space-2); background: var(--surface); border-block-end: var(--border-width) solid var(--border); }
+.application-form-header h1 { margin: 0; font-size: var(--text-title); }
+.application-form-header p { margin-block: var(--space-1) 0; color: var(--ink-secondary); font-size: var(--text-table); }
+.application-form-header-status, .application-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.application-form-header-status { margin-block-start: var(--space-2); color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-header-status > span + span { padding-inline-start: var(--space-2); border-inline-start: var(--border-width) solid var(--border); }
+.application-form-actions { justify-content: end; }
+.application-form-actions svg { inline-size: 16px; block-size: 16px; }
+.application-form-language { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-table); }
+.application-form-language select, .application-form-preview-toolbar select { min-block-size: 38px; padding-inline: var(--space-2); border: 1px solid var(--border-control); border-radius: var(--radius-sm); color: var(--ink); background: var(--surface); }
+.application-form-status { color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-dirty { color: var(--warning); font-weight: var(--weight-medium); }
+.application-form-clean { color: var(--success); font-weight: var(--weight-medium); }
+.application-form-notice, .application-form-error { margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); }
+.application-form-notice { color: var(--success); background: var(--success-bg); }
+.application-form-error { display: grid; gap: var(--space-1); color: var(--danger); background: var(--danger-bg, var(--surface-secondary)); }
+.application-form-error button { padding: 0; color: inherit; border: 0; background: transparent; font: inherit; text-align: start; text-decoration: underline; cursor: pointer; }
+.application-form-builder { display: grid; grid-template-columns: minmax(380px, 420px) minmax(0, 1fr); align-items: start; gap: var(--space-3); min-inline-size: 0; }
+.application-form-section-nav, .application-form-editor { min-inline-size: 0; padding: var(--space-3); border: var(--border-width) solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.application-form-section-nav { position: sticky; inset-block-start: 7.5rem; display: grid; gap: var(--space-2); }
+.application-form-section-nav-head, .application-form-main-heading, .application-form-field-list-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.application-form-section-nav-head h2, .application-form-main-heading h2, .application-form-field-list-heading h3 { margin: 0; font-size: var(--text-section); font-weight: var(--weight-strong); }
+.application-form-section-list, .application-form-fields, .application-form-option-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.application-form-section-list > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-1); padding: var(--space-1); border-radius: var(--radius-sm); border-inline-start: 2px solid transparent; }
+.application-form-section-list > li.is-selected { border-inline-start-color: var(--active-ink); background: var(--active-bg); }
+.application-form-section-select { display: flex; align-items: flex-start; inline-size: 100%; min-inline-size: 0; gap: var(--space-2); padding: var(--space-2); border: 0; border-radius: var(--radius-sm); color: var(--ink); background: transparent; font: inherit; text-align: start; cursor: pointer; }
+.application-form-section-select:hover { background: var(--surface-secondary); }
+.application-form-section-copy { display: grid; min-inline-size: 0; gap: 2px; }
+.application-form-section-copy strong { overflow-wrap: anywhere; white-space: normal; font-size: var(--text-table); font-weight: var(--weight-medium); }
+.application-form-section-copy small { color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-drag-icon { inline-size: 16px; block-size: 16px; flex: none; color: var(--ink-secondary); cursor: grab; }
+.application-form-state-dot { inline-size: 8px; block-size: 8px; flex: none; border-radius: 50%; background: var(--ink-secondary); }
+.application-form-state-dot.is-enabled { background: var(--success); }
+.application-form-section-nav-actions { display: flex; align-items: center; gap: 0; }
+.application-form-section-nav-actions .choice { max-inline-size: none; overflow: visible; }
+.application-form-add-section { inline-size: 100%; justify-content: center; }
+.application-form-editor { display: grid; gap: var(--space-3); }
+.application-form-main-heading { padding-block-end: var(--space-2); border-block-end: var(--border-width) solid var(--border); }
+.application-form-main-heading p { margin-block-start: var(--space-1); color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-translation-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); min-inline-size: 0; }
+.application-form-section-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--space-3); }
+.application-form-section-settings > .choice { align-self: center; }
+.application-form-protected-note { display: flex; align-items: center; gap: var(--space-1); color: var(--active-ink); font-size: var(--text-xs); }
+.application-form-protected-note svg { inline-size: 15px; }
+.application-form-field-list-heading { margin-block-start: var(--space-2); }
+.application-form-fields-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; min-inline-size: 0; }
+.application-form-fields-layout.has-inspector { grid-template-columns: minmax(0, 1.15fr) minmax(290px, .85fr); }
+.application-form-fields > li { display: flex; align-items: center; gap: var(--space-1); min-inline-size: 0; padding: var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.application-form-fields > li.is-selected { border-color: var(--active-ink); background: var(--active-bg); }
+.application-form-field-select { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-inline-size: 0; padding: var(--space-1); border: 0; color: var(--ink); background: transparent; font: inherit; text-align: start; cursor: pointer; }
+.application-form-field-select > span { display: grid; gap: 2px; min-inline-size: 0; }
+.application-form-field-select > span > small { color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-field-select > svg { inline-size: 17px; flex: none; color: var(--active-ink); }
+.application-form-field-state { flex: none; color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-field-state.is-enabled { color: var(--success); }
+.application-form-fields > li .button--icon { inline-size: 30px; block-size: 30px; }
+.application-form-field-editor { display: grid; align-content: start; gap: var(--space-3); min-inline-size: 0; padding: var(--space-3); border-inline-start: var(--border-width) solid var(--border); background: var(--surface-secondary); }
+.application-form-field-editor > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.application-form-field-editor-title { min-inline-size: 0; }
+.application-form-field-editor-title h3 { margin: 0; overflow-wrap: anywhere; font-size: var(--text-body); }
+.application-form-field-editor-title small { color: var(--ink-secondary); }
+.application-form-settings-group { display: grid; gap: var(--space-3); }
+.application-form-settings-group > summary { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); border-block-end: var(--border-width) solid var(--border); font-weight: var(--weight-strong); cursor: pointer; }
+.application-form-settings-group > summary svg { inline-size: 16px; }
+.application-form-field-toggles { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.application-form-choice-editor { display: grid; gap: var(--space-2); }
+.application-form-choice-editor > header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.application-form-choice-editor h4, .application-form-type-settings h4, .application-form-file-settings h4, .application-form-checkbox-preview h4 { margin: 0; font-size: var(--text-table); }
+.application-form-choice-editor > header p, .application-form-checkbox-preview p { margin-block-start: 2px; color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-option-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); padding: var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.application-form-option-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); min-inline-size: 0; }
+.application-form-option-actions { grid-column: 2; display: flex; align-items: center; gap: var(--space-1); }
+.application-form-option-actions .choice { margin-inline-end: auto; }
+.application-form-inline-warning { grid-column: 2; color: var(--warning); font-size: var(--text-xs); }
+.application-form-number-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.application-form-type-settings, .application-form-file-settings, .application-form-checkbox-preview { display: grid; gap: var(--space-2); }
+.application-form-file-types { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); min-inline-size: 0; padding: var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); }
+.application-form-file-types legend { padding-inline: var(--space-1); font-size: var(--text-xs); color: var(--ink-secondary); }
+.application-form-upload-preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px dashed var(--border-control); border-radius: var(--radius-sm); color: var(--ink-secondary); }
+.application-form-upload-preview > span { display: grid; color: var(--ink); }
+.application-form-upload-preview small { color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-protected { display: flex; align-items: start; gap: var(--space-2); margin: 0; padding: var(--space-2); color: var(--active-ink); background: var(--active-bg); border-radius: var(--radius-sm); font-size: var(--text-table); }
+.application-form-protected svg { inline-size: 17px; flex: none; }
+.application-form-advanced { padding-block-start: var(--space-2); border-block-start: var(--border-width) solid var(--border); }
+.application-form-advanced > summary { border: 0; }
+.application-form-empty { margin: 0; padding: var(--space-3); color: var(--ink-secondary); font-size: var(--text-table); }
+.application-form-preview-toolbar { display: flex; justify-content: end; margin-block-end: var(--space-3); }
+.application-form-preview { display: grid; gap: var(--space-3); min-inline-size: 0; padding: var(--space-4); border: var(--border-width) solid var(--border); border-radius: var(--radius); background: var(--surface-secondary); }
+.application-form-preview h2, .application-form-preview h3 { margin: 0; }
+.application-form-preview nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.application-form-preview nav button { padding: var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); }
+.application-form-preview nav button[aria-current] { border-color: var(--active-ink); color: var(--active-ink); }
+.application-form-preview section { display: grid; gap: var(--space-3); }
+.application-form-preview section > p { margin: 0; color: var(--ink-secondary); }
+.application-form-preview-field { display: grid; gap: var(--space-1); color: var(--ink); font-size: var(--text-table); }
+.application-form-preview-field input:not([type=checkbox]), .application-form-preview-field textarea, .application-form-preview-field select { inline-size: 100%; min-block-size: 40px; padding: var(--space-2); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-sm); color: var(--ink); background: var(--surface); }
+.application-form-preview-field textarea { min-block-size: 90px; }
+.application-form-preview-field b { color: var(--danger); }
+.application-form-preview-field small, .application-form-file-hint { color: var(--ink-secondary); }
+.application-form-preview-choices { display: grid; gap: var(--space-1); }
+.application-form-preview-choices label { display: flex; align-items: center; gap: var(--space-2); }
+.application-form-version { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-3); border-block-end: var(--border-width) solid var(--border); }
+.application-form-version > div:first-child { display: grid; gap: var(--space-1); }
+.application-form-version small, .application-form-version time { color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-version.is-current { border-inline-start: 2px solid var(--active-ink); padding-inline-start: var(--space-2); }
+.application-form-current-badge { margin-inline-start: var(--space-2); padding: 2px var(--space-1); border-radius: var(--radius-sm); color: var(--active-ink); background: var(--active-bg); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+.application-form-type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.application-form-type-choice { display: flex; align-items: flex-start; gap: var(--space-2); min-block-size: 5.25rem; padding: var(--space-3); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); color: var(--ink); background: var(--surface); font: inherit; text-align: start; cursor: pointer; }
+.application-form-type-choice:hover, .application-form-type-choice:focus-visible { border-color: var(--active-ink); background: var(--active-bg); }
+.application-form-type-choice > svg { inline-size: 18px; flex: none; color: var(--active-ink); }
+.application-form-type-choice > span { display: grid; gap: var(--space-1); }
+.application-form-type-choice small { color: var(--ink-secondary); font-size: var(--text-xs); }
+.application-form-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgb(12 20 32 / .58); }
+.application-form-modal { display: grid; gap: var(--space-3); inline-size: min(100%, 440px); padding: var(--space-5); border: var(--border-width) solid var(--border); border-radius: var(--radius); color: var(--ink); background: var(--surface); box-shadow: var(--shadow-lg, 0 18px 60px rgb(0 0 0 / .24)); }
+.application-form-modal h2, .application-form-modal p { margin: 0; }
+.application-form-modal > div { display: flex; justify-content: end; gap: var(--space-2); }
+@media (max-width: 1180px) {
+  .application-form-fields-layout.has-inspector { grid-template-columns: minmax(0, 1fr); }
+  .application-form-field-editor { border-inline-start: 0; border-block-start: var(--border-width) solid var(--border); }
+}
+@media (max-width: 1200px) {
+  .application-form-builder { grid-template-columns: minmax(0, 1fr); }
+  .application-form-section-nav { position: static; }
+  .application-form-section-list { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .application-form-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .application-form-header { position: static; align-items: stretch; flex-direction: column; }
+  .application-form-actions { justify-content: start; }
+  .application-form-header-status { align-items: start; flex-direction: column; }
+  .application-form-header-status > span + span { padding-inline-start: 0; border: 0; }
+  .application-form-translation-pair, .application-form-section-settings, .application-form-option-fields, .application-form-number-pair { grid-template-columns: minmax(0, 1fr); }
+  .application-form-option-list > li { grid-template-columns: auto minmax(0, 1fr); }
+  .application-form-type-grid { grid-template-columns: minmax(0, 1fr); }
+  .application-form-field-state { display: none; }
+  .application-form-version { align-items: start; flex-direction: column; }
+}

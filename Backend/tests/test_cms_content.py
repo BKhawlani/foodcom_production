@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import pytest
 from pydantic import ValidationError
 
@@ -20,7 +18,7 @@ def test_import_inventory_and_source_text_are_complete():
     assert len(sections["home.services"]["items"]) == 4
     assert len(sections["home.why_choose_us"]["items"]) == 4
     assert len(sections["home.partners"]["items"]) == 8
-    assert bundle.counts["localized_fields_by_locale"] == {locale: 111 for locale in ("ar", "en", "tr", "id")}
+    assert bundle.counts["localized_fields_by_locale"] == {locale: 115 for locale in ("ar", "en", "tr", "id")}
     assert bundle.counts["unique_media"] == 50
     assert bundle.counts["media_references"] == 54
 
@@ -31,6 +29,7 @@ def test_import_inventory_and_source_text_are_complete():
     )
     assert sections["home.hero"]["slides"][0]["translations"]["ar"]["heading"].startswith("من مكة المكرمة")
     assert sections["careers.editorial"]["openings_heading"]["values"]["en"] == "Job vacancies"
+    assert sections["careers.editorial"]["portal_hero_cta_label"]["values"]["ar"] == "استكشف الفرص الوظيفية"
     assert sections["contact.information"]["email"] == "info@foodcom.sa"
     assert sections["contact.information"]["map_link"].startswith("https://maps.app.goo.gl/")
     assert not {"location_id", "latitude", "longitude"} & sections["contact.information"].keys()
@@ -48,6 +47,19 @@ def test_locales_and_existing_arabic_fallback_are_supported():
     snapshot["sections"]["home.hero"]["slides"][0]["translations"].pop("tr")
     restored = validate_site_snapshot(snapshot)
     assert restored["sections"]["home.hero"]["slides"][0]["translations"].keys() == {"ar", "en", "id"}
+
+
+def test_legacy_careers_snapshots_get_safe_portal_copy_defaults():
+    snapshot = build_import_bundle().snapshot
+    editorial = snapshot["sections"]["careers.editorial"]
+    for key in ("portal_hero_cta_label", "portal_cta_heading", "portal_cta_description", "portal_cta_button_label"):
+        editorial.pop(key)
+
+    migrated = validate_site_snapshot(snapshot)["sections"]["careers.editorial"]
+    assert migrated["portal_hero_cta_label"]["values"]["ar"] == "استكشف الفرص الوظيفية"
+    assert migrated["portal_cta_button_label"]["values"]["en"] == "Visit the Careers Portal"
+    for key in ("portal_hero_cta_label", "portal_cta_heading", "portal_cta_description", "portal_cta_button_label"):
+        assert set(migrated[key]["values"]) == {"ar", "en", "tr", "id"}
 
 
 def test_section_schemas_reject_unknown_fields_and_untrusted_image_paths():

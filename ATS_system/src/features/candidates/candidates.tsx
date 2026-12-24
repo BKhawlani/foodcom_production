@@ -4,8 +4,9 @@ import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEventHandler, MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { pageSizes } from '../../app/preference'
+import type { CandidateApplicationStatus } from '../../data/dashboard-dto'
 import { useDashboardSnapshot } from '../../data/use-dashboard-snapshot'
 import { httpDashboard, apiMode, backendMode } from '../../data/http-dashboard'
 import { reportingDay } from '../../shared/reporting-date'
@@ -13,6 +14,7 @@ import { professionalFields } from '../../domain/recruitment'
 import type { CandidateId } from '../../domain/recruitment'
 import { fieldLabels } from '../../shared/i18n/recruitment-labels'
 import { formatNumber, normalizeLanguage } from '../../shared/i18n'
+import type { MessageKey } from '../../shared/i18n'
 import { Button, SearchInput, Select } from '../../shared/ui/controls'
 import { DataTable, Pagination, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '../../shared/ui/data-display'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/feedback'
@@ -25,6 +27,11 @@ import { useCandidatesView } from './candidates-state'
 import './candidates.css'
 
 const noRows: CandidateRow[] = []
+const applicationStatusOptions: Array<{ value: CandidateApplicationStatus; label: MessageKey }> = [
+  { value: 'interviewRequested', label: 'applicationStatusInterviewRequested' },
+  { value: 'accepted', label: 'applicationStatusAccepted' },
+  { value: 'notSelected', label: 'applicationStatusRejected' },
+]
 
 function RowCheckbox({ label, checked, mixed = false, onChange }: {
   label: string; checked: boolean; mixed?: boolean; onChange: ChangeEventHandler<HTMLInputElement>
@@ -43,12 +50,15 @@ export default function Candidates() {
   const language = normalizeLanguage(i18n.resolvedLanguage)
   const { view, update, scroll, navigation } = useCandidatesView()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [deletionNotice, setDeletionNotice] = useState(false)
   const [params] = useSearchParams()
   const local = useDashboardSnapshot(params.get('demoData'), false, !apiMode)
   const [search, setSearch] = useState(view.search)
   const [field, setField] = useState('')
   const requestPage = { page: view.pagination.pageIndex + 1,
     pageSize: pageSizes.find((size) => size === view.pagination.pageSize) ?? 10, q: search.trim().slice(0, 200) || undefined,
+    applicationStatus: view.applicationStatus || undefined,
     ...(backendMode && field ? { field } : {}) }
   const remote = useQuery({ queryKey: ['api', 'candidates', requestPage], enabled: apiMode, retry: false, placeholderData: keepPreviousData,
     queryFn: ({ signal }) => httpDashboard.candidates(requestPage, signal) })
@@ -58,7 +68,8 @@ export default function Candidates() {
       name: row.name, email: row.email, phone: row.phone, city: row.city, country: row.country, nationality: row.nationality,
     } }, resume: row.resumeId ? { status: row.analysisStatus, language: null } : null,
     applicationId: row.latestApplicationId, appliedAt: row.appliedAt, appliedDay: row.appliedAt ? reportingDay(row.appliedAt) : null,
-    applicationCount: row.applicationCount, preferredField: row.preferredField, title: row.currentTitle,
+    applicationCount: row.applicationCount, applicationStatus: row.applicationStatus,
+    preferredField: row.preferredField, title: row.currentTitle,
     experience: row.yearsOfExperience, education: row.education, specialization: row.specialization, skills: row.skills ?? [],
   })) ?? noRows : local.data ? buildCandidateRows(local.data) : noRows, [local.data, remote.data])
   const [preferences, setPreferences] = useState(readColumnPreferences)
@@ -68,11 +79,20 @@ export default function Candidates() {
   const hasData = Boolean(query.data) && !query.isError
 
   useEffect(() => {
+    const state = location.state
+    if (!state || typeof state !== 'object' || !('candidateDeleted' in state)) return
+    setDeletionNotice(true)
+    navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [location.key, location.pathname, location.search, location.state, navigate])
+
+  useEffect(() => {
     const timer = window.setTimeout(() => setSearch(view.search), 180)
     return () => window.clearTimeout(timer)
   }, [view.search])
 
-  const filtered = useMemo(() => apiMode ? rows : filterCandidateRows(rows, search, view.filters), [rows, search, view.filters])
+  const filtered = useMemo(() => apiMode ? rows : filterCandidateRows(rows, search, view.filters)
+    .filter((row) => !view.applicationStatus || row.applicationStatus === view.applicationStatus),
+  [rows, search, view.applicationStatus, view.filters])
   const storeScroll = useCallback(() => {
     scroll.current = { page: window.scrollY, table: tableScroll.current?.scrollLeft ?? 0 }
     navigation.current = orderedIds.current
@@ -131,7 +151,9 @@ export default function Candidates() {
 
   function resetSearchFilters() {
     setSearch('')
-    update((current) => ({ ...current, search: '', filters: emptyFilters, pagination: { ...current.pagination, pageIndex: 0 } }))
+    setField('')
+    update((current) => ({ ...current, search: '', applicationStatus: '', filters: emptyFilters,
+      pagination: { ...current.pagination, pageIndex: 0 } }))
   }
 
   function openRow(event: MouseEvent, id: string) {
@@ -145,7 +167,9 @@ export default function Candidates() {
   return (
     <div className="candidates-workspace">
       <div className="candidates-header">
-        <div className="page-intro"><h1>{t('candidates')}</h1><p>{t('candidatesBody')}</p>{apiMode && <p>{t('apiCandidatesControls')}</p>}</div>
+        <div className="page-intro"><h1>{t('candidates')}</h1><p>{t('candidatesBody')}</p>
+          {deletionNotice && <p className="admin-success" role="status">{t('candidateDeleted')}</p>}
+          {apiMode && <p>{t('apiCandidatesControls')}</p>}</div>
         <div className="candidates-header-actions">
           <Button iconOnly aria-label={t('refreshCandidates')} title={t('refreshCandidates')}
             loading={query.isFetching && !query.isPending} disabled={query.isPending} onClick={() => { void query.refetch() }}>
@@ -181,6 +205,11 @@ export default function Candidates() {
               setField(event.currentTarget.value)
               update(current => ({ ...current, pagination: { ...current.pagination, pageIndex: 0 } }))
             }}><option value="">{t('allFields')}</option>{professionalFields.map(value => <option key={value} value={value}>{t(fieldLabels[value])}</option>)}</Select>}
+            {backendMode && <Select label={t('applicationStatusFilter')} value={view.applicationStatus} onChange={event => {
+              const value = event.currentTarget.value as CandidateApplicationStatus | ''
+              update(current => ({ ...current, applicationStatus: value, pagination: { ...current.pagination, pageIndex: 0 } }))
+            }}><option value="">{t('allApplicationStatuses')}</option>{applicationStatusOptions.map(option =>
+              <option key={option.value} value={option.value}>{t(option.label)}</option>)}</Select>}
             {!apiMode && <CandidateFilterControl rows={rows} filters={view.filters} onApply={(filters) => {
               update((current) => ({ ...current, filters, pagination: { ...current.pagination, pageIndex: 0 } }))
             }} />}
@@ -198,7 +227,7 @@ export default function Candidates() {
               <Button variant="ghost" onClick={() => table.resetRowSelection(true)}>{t('clearSelection')}</Button>
             </div>
           )}
-          {!rows.length && (!apiMode || !search) ? (
+          {!rows.length && (!apiMode || !(search || view.applicationStatus || field)) ? (
             <div className="candidate-state"><EmptyState headingLevel={2} title={t('candidatesEmpty')} description={t('candidatesEmptyBody')} /></div>
           ) : !filtered.length ? (
             <div className="candidate-state">

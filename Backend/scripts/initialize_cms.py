@@ -57,6 +57,7 @@ COMMON_INACTIVE = {
 }
 CAREERS_EDITORIAL = {
     "hero", "intro", "life", "lifeFirst", "lifeSecond", "openings", "openingsIntro", "application", "applicationIntro",
+    "portalHeroCta", "portalCtaHeading", "portalCtaDescription", "portalCtaButton",
 }
 CAREERS_FUNCTIONAL = {
     "empty", "emptyCopy", "jobsLoading", "jobsUnavailable", "general", "name", "email", "phone",
@@ -398,6 +399,10 @@ def build_import_bundle(website_root: Path = DEFAULT_WEBSITE) -> ImportBundle:
         "workplace_paragraphs": [locale_text(career_copy, key) for key in ("lifeFirst", "lifeSecond")],
         "openings_heading": locale_text(career_copy, "openings"), "openings_intro": locale_text(career_copy, "openingsIntro"),
         "application_heading": locale_text(career_copy, "application"), "application_intro": locale_text(career_copy, "applicationIntro"),
+        "portal_hero_cta_label": locale_text(career_copy, "portalHeroCta"),
+        "portal_cta_heading": locale_text(career_copy, "portalCtaHeading"),
+        "portal_cta_description": locale_text(career_copy, "portalCtaDescription"),
+        "portal_cta_button_label": locale_text(career_copy, "portalCtaButton"),
     }
 
     contact_config_source = (source_root / "config/contact.ts").read_text(encoding="utf-8").replace("${base}", "/images/contact")

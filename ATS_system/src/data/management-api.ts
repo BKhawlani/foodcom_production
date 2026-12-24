@@ -31,6 +31,9 @@ const candidate = z.object({
   id: key, name: z.string(), email: text, phone: text, nationality: text, country: text, city: text,
 })
 const application = z.object({ id: key, candidate_id: key, status: z.string(), notes: text })
+const interview = z.object({ id: key, application_id: key, interviewer_id: key.nullable(), interview_type: text,
+  scheduled_at: instant.nullable(), meeting_link: text, status: text, timezone: text, location: text,
+  instructions: text, created_at: instant, updated_at: instant }).nullable()
 const history = z.object({
   id: key, actor_id: key.nullable(), action: z.string(), old_status: text, new_status: text, created_at: instant,
 })
@@ -39,6 +42,9 @@ export type AdminRole = z.infer<typeof role>
 export type Job = z.infer<typeof job>
 export type OperationalCandidate = z.infer<typeof candidate>
 export type ManagedApplication = z.infer<typeof application>
+export type InterviewInput = { status: 'requested' | 'scheduled' | 'cancelled'; interviewType?: string | null;
+  scheduledAt?: string | null; timeZone?: string | null; location?: string | null; meetingLink?: string | null;
+  instructions?: string | null }
 export type JobInput = Pick<Job, 'title' | 'department' | 'location' | 'employment_type' | 'description' | 'requirements'>
 export type RoleInput = Pick<AdminRole, 'name' | 'permissionIds'>
 export type UserInput = { name: string; email: string; password: string; roleIds: string[] }
@@ -106,9 +112,18 @@ export const management = {
   candidate: (id: string, signal: AbortSignal) => json(`/api/v1/candidates/${segment(id)}`, candidate, { signal }),
   correctCandidate: ({ id, ...values }: OperationalCandidate, csrf: string | undefined) =>
     json(`/api/v1/candidates/${segment(id)}`, mutation(candidate), secured(csrf, 'PATCH', values)),
+  deleteCandidate: (id: string, csrf: string | undefined) =>
+    json(`/api/v1/candidates/${segment(id)}`, z.undefined(), secured(csrf, 'DELETE', { confirm: true })),
   application: (id: string, signal: AbortSignal) => json(`/api/v1/applications/${segment(id)}`, application, { signal }),
   updateApplication: (id: string, body: { status?: string; notes?: string | null }, csrf: string | undefined) =>
     json(`/api/v1/applications/${segment(id)}`, mutation(application), secured(csrf, 'PATCH', body)),
+  updateWorkflow: (id: string, body: { status: string; notes: string | null; interview?: InterviewInput }, csrf: string | undefined) =>
+    json(`/api/v1/applications/${segment(id)}/workflow`, receipt, secured(csrf, 'PUT', body)),
+  interview: (id: string, signal: AbortSignal) => json(`/api/v1/applications/${segment(id)}/interview`, interview, { signal }),
+  updateInterview: (id: string, body: { status: 'requested' | 'scheduled' | 'cancelled'; interviewType?: string | null;
+    scheduledAt?: string | null; timeZone?: string | null; location?: string | null; meetingLink?: string | null;
+    instructions?: string | null }, csrf: string | undefined) =>
+    json(`/api/v1/applications/${segment(id)}/interview`, receipt, secured(csrf, 'PUT', body)),
   history: (id: string, signal: AbortSignal) => json(`/api/v1/applications/${segment(id)}/history`, z.array(history), { signal }),
   retry: (id: string, csrf: string | undefined) => json(`/api/v1/ai-tasks/${segment(id)}/retry`,
     z.object({ id: key, status: z.literal('pending') }), secured(csrf, 'POST')),

@@ -13,7 +13,7 @@ describe('localization', () => {
     expect(Object.keys(ar)).toEqual(Object.keys(en))
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
       expect(ar[key].trim()).not.toBe('')
-      expect(ar[key].match(/{{\w+}}/g)?.sort()).toEqual(en[key].match(/{{\w+}}/g)?.sort())
+      expect(ar[key].match(/{{\w+}}/g)?.sort(), `interpolation placeholders for ${key}`).toEqual(en[key].match(/{{\w+}}/g)?.sort())
     }
   })
 

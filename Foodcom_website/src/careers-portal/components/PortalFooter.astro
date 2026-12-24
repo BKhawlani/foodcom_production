@@ -1,0 +1,20 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { portalCopy } from "../i18n.ts";
+import { localizedCorporateUrl } from "../config.ts";
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const copy = portalCopy[locale];
+const copyright = {
+  ar: "© {year} فودكوم للإعاشة. جميع الحقوق محفوظة.",
+  en: "© {year} Foodcom Catering. All rights reserved.",
+  tr: "© {year} Foodcom Catering. Tüm hakları saklıdır.",
+  id: "© {year} Foodcom Catering. Hak cipta dilindungi.",
+}[locale].replace("{year}", String(new Date().getUTCFullYear()));
+---
+
+<footer class="portal-footer">
+  <a class="portal-footer__brand" href={localizedCorporateUrl(locale)}>{copy.corporate}</a>
+  <p>{copyright}</p>
+</footer>

@@ -1,6 +1,6 @@
 import {
   ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
-  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound,
+  ScanLine, Settings2, UsersRound, Briefcase, Files, ShieldCheck, ScrollText, ContactRound, FileSliders,
 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +23,7 @@ const navigation = [
   { to: '/ai-monitor', label: 'monitor', icon: ScanLine },
   { to: '/jobs', label: 'adminJobs', icon: Briefcase },
   { to: '/ats/users', label: 'atsUsers', icon: ContactRound },
+  { to: '/application-form', label: 'applicationForm', icon: FileSliders },
   { to: '/admin/users', label: 'adminUsers', icon: ContactRound },
   { to: '/admin/roles', label: 'adminRolesPermissions', icon: ShieldCheck },
   { to: '/admin/audit', label: 'adminAudit', icon: ScrollText },

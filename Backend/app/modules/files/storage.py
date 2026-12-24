@@ -84,14 +84,36 @@ def save(key, data):
         raise ValueError("Invalid storage identifier")
     fd = directory()
     stage = key + ".stage"
+    stage_created = False
     try:
-        with os.fdopen(os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                               0o600, dir_fd=fd), "wb") as stream:
+        descriptor = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+        stage_created = True
+        with os.fdopen(descriptor, "wb") as stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         os.link(stage, key, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
         os.unlink(stage, dir_fd=fd)
+        os.fsync(fd)
+    finally:
+        if stage_created:
+            try:
+                os.unlink(stage, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+        os.close(fd)
+
+
+def remove_private_key(key):
+    if not KEY_PATTERN.fullmatch(key):
+        raise ValueError("Invalid storage identifier")
+    fd = directory()
+    try:
+        for name in (key, key + ".stage"):
+            try:
+                os.unlink(name, dir_fd=fd)
+            except FileNotFoundError:
+                pass
         os.fsync(fd)
     finally:
         os.close(fd)

@@ -7,21 +7,25 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Path, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func, or_, select
 from starlette.background import BackgroundTask
 
 from app.config import get_settings
 from app.core import DB, ID_PATTERN, Problem, audit, envelope, filter_text, one, require_record, rows
 from app.database import now, session_factory
-from app.database_schema import ai_jobs, applications, candidates, resume_extractions, resumes
+from app.database_schema import (ai_jobs, application_documents, application_form_versions, application_responses,
+                                 applications, candidates, resume_extractions, resumes)
 from app.modules.files.storage import MAX_PDF, byte_range, open_object
+
+MAX_APPLICATION_DOCUMENT_BYTES = 10 * 1024 * 1024
 from app.modules.identity.access import Actor, allow
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard compatibility"])
 ID = Annotated[str, Path(pattern=ID_PATTERN)]
 States = Literal["pending", "processing", "retrying", "completed", "failed"]
 Providers = Literal["gemini", "nvidia", "unassigned"]
+CandidateApplicationStatus = Literal["received", "underReview", "closed", "interviewRequested", "interviewScheduled", "accepted", "notSelected"]
 Range = Literal["7", "30", "90", "all"]
 STATES = ["pending", "processing", "completed", "retrying", "failed"]
 PROVIDERS = ["gemini", "nvidia", "unassigned"]
@@ -50,7 +54,9 @@ def locale(value):
 
 def status(value):
     return {"NEW": "received", "RECEIVED": "received", "UNDER_REVIEW": "underReview",
-            "CLOSED": "closed"}.get(value)
+            "CLOSED": "underReview", "INTERVIEW_REQUESTED": "interviewRequested",
+            "INTERVIEW_SCHEDULED": "interviewScheduled", "ACCEPTED": "accepted",
+            "NOT_SELECTED": "notSelected"}.get(value)
 
 
 def last_for(table, resume_id):
@@ -146,22 +152,38 @@ def detail_extraction(extraction):
 def candidate_list(request: Request, actor: Actor, db: DB,
                    page: Annotated[int, Query(ge=1, le=99999)] = 1, pageSize: Literal["10", "25", "50"] = "10",
                    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
-                   field: Annotated[str | None, Query(min_length=1, max_length=120)] = None):
+                   field: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+                   applicationStatus: CandidateApplicationStatus | None = None):
     allow(actor, "ats.candidates.read", "ats.applications.read")
-    query_args(request, "page", "pageSize", "q", "field")
+    query_args(request, "page", "pageSize", "q", "field", "applicationStatus")
     as_of, size = now(), int(pageSize)
     latest = select(applications.c.id).where(
         applications.c.candidate_id == candidates.c.id, applications.c.submitted_at <= as_of,
     ).order_by(applications.c.submitted_at.desc(), applications.c.id).limit(1).correlate(candidates).scalar_subquery()
     current = applications.alias("current_application")
     stmt = select(candidates, current.c.id.label("app_id"), current.c.resume_id, current.c.preferred_field,
-                  current.c.submitted_at, current.c.submitted_identity, resumes.c.ai_waiting_at).select_from(candidates).outerjoin(
+                  current.c.submitted_at, current.c.submitted_identity, current.c.status, resumes.c.ai_waiting_at).select_from(candidates).outerjoin(
         current, current.c.id == latest,
     ).outerjoin(resumes, resumes.c.id == current.c.resume_id)
     if q:
-        stmt = stmt.where(filter_text([candidates.c.name, candidates.c.email, candidates.c.phone, candidates.c.city], q.strip()))
+        term = q.strip()
+        matching_reference = select(1).select_from(
+            applications.join(application_responses, application_responses.c.application_id == applications.c.id)
+        ).where(
+            applications.c.candidate_id == candidates.c.id,
+            application_responses.c.reference.icontains(term, autoescape=True),
+        ).exists()
+        stmt = stmt.where(or_(filter_text([candidates.c.name, candidates.c.email, candidates.c.phone, candidates.c.city], term),
+                              matching_reference))
     if field:
         stmt = stmt.where(func.lower(current.c.preferred_field) == field.lower())
+    if applicationStatus:
+        raw_statuses = {
+            "received": ("NEW", "RECEIVED"), "underReview": ("UNDER_REVIEW",), "closed": ("CLOSED",),
+            "interviewRequested": ("INTERVIEW_REQUESTED",), "interviewScheduled": ("INTERVIEW_SCHEDULED",),
+            "accepted": ("ACCEPTED",), "notSelected": ("NOT_SELECTED",),
+        }
+        stmt = stmt.where(current.c.status.in_(raw_statuses[applicationStatus]))
     stmt = stmt.order_by(current.c.submitted_at.desc().nullslast(), candidates.c.id)
     total, entries = page_query(stmt, db, page, size)
     result = []
@@ -177,6 +199,7 @@ def candidate_list(request: Request, actor: Actor, db: DB,
             "specialization": data.get("specialization"), "skills": data.get("skills"),
             "applicationCount": count, "latestApplicationId": row["app_id"], "resumeId": resume_id,
             "appliedAt": instant(row["submitted_at"]), "analysisStatus": state(extraction, task, row["ai_waiting_at"]),
+            "applicationStatus": status(row["status"]) if row["app_id"] else None,
         })
     return page_data(result, total, page, size, as_of)
 
@@ -194,14 +217,36 @@ def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
     candidate = require_record(db, candidates, candidate_id)
     applications_data = app_history_for(db, candidate_id)
     newest = next((item for item in applications_data if item["submitted_at"] <= now()), None)
-    selected = next((item for item in applications_data if item["id"] == applicationId), newest)
+    selected = next((item for item in applications_data if item["id"] == applicationId), None) if applicationId else (
+        applications_data[0] if len(applications_data) == 1 else None)
     history, selected_extraction, analysis = [], None, None
     for item in applications_data:
         resume = require_record(db, resumes, item["resume_id"])
         extraction, task = latest_resume(db, resume["id"])
+        response = one(db, select(application_responses, application_form_versions.c.version_number,
+                                  application_form_versions.c.configuration)
+                       .join(application_form_versions, application_form_versions.c.id == application_responses.c.form_version_id)
+                       .where(application_responses.c.application_id == item["id"]))
+        dynamic = None
+        if response:
+            docs = rows(db, select(application_documents.c.id, application_documents.c.field_id,
+                                   application_documents.c.field_key, application_documents.c.filename,
+                                   application_documents.c.media_type, application_documents.c.size,
+                                   application_documents.c.uploaded_at)
+                        .where(application_documents.c.application_id == item["id"])
+                        .order_by(application_documents.c.uploaded_at, application_documents.c.id))
+            may_read_documents = "ats.applications.documents.read" in actor["permissions"]
+            dynamic = {"reference": response["reference"], "formVersion": response["version_number"],
+                       "submittedAt": instant(response["submitted_at"]), "answers": response["answers"],
+                       "configuration": response["configuration"],
+                       "documents": [{"id": doc["id"], "fieldId": doc["field_id"], "fieldKey": doc["field_key"],
+                                      "filename": doc["filename"], "mediaType": doc["media_type"], "size": doc["size"],
+                                      "uploadedAt": instant(doc["uploaded_at"]),
+                                      "downloadUrl": f"/api/dashboard/applications/{item['id']}/documents/{doc['id']}/content"
+                                      if may_read_documents else None} for doc in docs]}
         history.append({"id": item["id"], "candidateId": candidate_id, "submittedAt": instant(item["submitted_at"]),
                         "preferredField": item["preferred_field"], "status": status(item["status"]),
-                        "resume": resume_summary(resume, extraction, task)})
+                        "resume": resume_summary(resume, extraction, task), "dynamicResponse": dynamic})
         if item is selected:
             selected_extraction = detail_extraction(extraction) if extraction else None
             if task and "ats.ai.read" in actor["permissions"]:
@@ -212,6 +257,30 @@ def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
         "selectedApplicationId": selected["id"] if selected else None,
         "latestApplicationId": newest["id"] if newest else None,
         "extraction": selected_extraction, "analysis": analysis, "navigation": None,
+    })
+
+
+@router.get("/applications/{application_id}/documents/{document_id}/content")
+def application_document_content(application_id: ID, document_id: ID, request: Request, actor: Actor, db: DB,
+                                 disposition: Literal["inline", "attachment"] = Query("inline")):
+    query_args(request, "disposition")
+    allow(actor, "ats.applications.documents.read", scoped=True)
+    require_record(db, applications, application_id)
+    document = one(db, select(application_documents).where(
+        application_documents.c.id == document_id, application_documents.c.application_id == application_id))
+    if not document:
+        raise Problem(404, "NOT_FOUND")
+    if document["size"] > MAX_APPLICATION_DOCUMENT_BYTES:
+        raise Problem(404, "NOT_FOUND")
+    with open_object(document["storage_key"], document["size"]) as stream:
+        content = stream.read(MAX_APPLICATION_DOCUMENT_BYTES + 1)
+    import hashlib
+    if len(content) != document["size"] or hashlib.sha256(content).hexdigest() != document["sha256"]:
+        raise Problem(404, "NOT_FOUND")
+    filename = re.sub(r"[^A-Za-z0-9._-]", "_", document["filename"]) or "document"
+    return Response(content=content, media_type=document["media_type"], headers={
+        "Content-Disposition": f'{disposition}; filename="{filename}"; filename*=UTF-8\'\'{quote(document["filename"], safe="")}', "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store", "Content-Security-Policy": "sandbox",
     })
 
 

@@ -16,6 +16,12 @@ upstream foodcom_admin {
     keepalive 8;
 }
 
+upstream foodcom_careers_portal {
+    zone foodcom_careers_portal 64k;
+    server careers-portal:8080 resolve;
+    keepalive 8;
+}
+
 upstream foodcom_api {
     zone foodcom_api 64k;
     server api:8000 resolve;
@@ -50,10 +56,13 @@ limit_req_zone $binary_remote_addr zone=careers_upload_rate:2m rate=${CAREERS_ED
 limit_req_zone $binary_remote_addr zone=careers_read_rate:2m rate=${CAREERS_EDGE_READ_RATE};
 limit_req_zone $binary_remote_addr zone=contact_submit_rate:2m rate=12r/m;
 limit_req_zone $binary_remote_addr zone=contact_config_rate:2m rate=60r/m;
+limit_req_zone $binary_remote_addr zone=candidate_api_rate:2m rate=60r/m;
+limit_req_zone $binary_remote_addr zone=candidate_upload_rate:2m rate=12r/m;
 limit_conn_zone $server_name zone=contact_submit_connections:1m;
 limit_conn_zone $server_name zone=careers_connections:1m;
 limit_conn_zone $server_name zone=careers_upload_connections:1m;
 limit_conn_zone $binary_remote_addr zone=careers_upload_client_connections:2m;
+limit_conn_zone $binary_remote_addr zone=candidate_upload_connections:2m;
 
 server {
     listen 127.0.0.1:8081;
@@ -75,7 +84,7 @@ server {
     listen 8080;
     include /etc/nginx/foodcom/edge-timeouts.conf;
     client_header_timeout 10s;
-    server_name ${PUBLIC_HOST} ${ADMIN_HOST};
+    server_name ${PUBLIC_HOST} ${ADMIN_HOST} ${CAREERS_HOST};
     return 308 https://$host$request_uri;
 }
 
@@ -86,6 +95,71 @@ server {
     server_name _;
     ssl_reject_handshake on;
     return 444;
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${CAREERS_HOST};
+    include /etc/nginx/foodcom/edge-timeouts.conf;
+    client_header_timeout 10s;
+    ssl_certificate /etc/nginx/tls/careers.crt;
+    ssl_certificate_key /etc/nginx/tls/careers.key;
+    if ($ssl_server_name != ${CAREERS_HOST}) { return 421; }
+    include /etc/nginx/foodcom/security-headers.conf;
+    add_header Content-Security-Policy-Report-Only "default-src 'none'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'" always;
+    include /etc/nginx/foodcom/sensitive-paths.conf;
+    client_max_body_size 64k;
+    limit_req_status 429;
+    limit_conn_status 429;
+    error_page 429 = @public_rate_limited;
+
+    location = /api/candidate/application-drafts/current/documents {
+        client_max_body_size 11m;
+        client_body_timeout ${CAREERS_EDGE_BODY_TIMEOUT};
+        limit_req zone=candidate_upload_rate burst=4 nodelay;
+        limit_conn candidate_upload_connections 2;
+        proxy_request_buffering off;
+        limit_except GET POST DELETE { deny all; }
+        include /etc/nginx/foodcom/api-proxy.conf;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header X-CSRF-Token $http_x_csrf_token;
+        proxy_pass http://foodcom_api;
+    }
+
+    location ~ ^/api/candidate/(?:auth/config|accounts|email-verification/(?:request|confirm)|session|password-recovery(?:/confirm)?|application-form|application-drafts(?:/current(?:/documents/content|/submit)?|/current)?|application(?:/documents/[A-Za-z0-9_-]{1,128})?)$ {
+        client_max_body_size 128k;
+        limit_req zone=candidate_api_rate burst=12 nodelay;
+        limit_except GET POST PUT DELETE { deny all; }
+        include /etc/nginx/foodcom/api-proxy.conf;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header X-CSRF-Token $http_x_csrf_token;
+        proxy_pass http://foodcom_api;
+    }
+
+    location @public_rate_limited {
+        default_type application/json;
+        add_header Retry-After "60" always;
+        return 429 '{"success":false,"code":"rate_limit"}';
+    }
+
+    location ~ ^/api/careers/(?:config|jobs)$ {
+        limit_req zone=careers_read_rate burst=${CAREERS_EDGE_READ_BURST} nodelay;
+        include /etc/nginx/foodcom/api-proxy.conf;
+        proxy_pass http://foodcom_api;
+    }
+
+    location = /api { return 404; }
+    location /api/ { return 404; }
+
+    location / {
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_pass http://foodcom_careers_portal;
+    }
 }
 
 server {
@@ -105,6 +179,10 @@ server {
     limit_req_status 429;
     limit_conn_status 429;
     error_page 429 = @public_rate_limited;
+
+    location = / {
+        return 301 /en/;
+    }
 
     location = /api/careers/verify {
         client_max_body_size 4k;

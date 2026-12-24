@@ -27,7 +27,8 @@ PASSWORD_MAX_LENGTH = 256
 NewPassword = Annotated[SecretStr, Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)]
 
 CATALOG = {
-    "ats.candidates.read", "ats.candidates.update", "ats.applications.read", "ats.applications.update",
+    "ats.candidates.read", "ats.candidates.update", "ats.candidates.delete", "ats.applications.read", "ats.applications.update",
+    "ats.applications.documents.read",
     "ats.jobs.read", "ats.jobs.create", "ats.jobs.update", "ats.jobs.delete",
     "ats.resumes.view", "ats.resumes.download", "ats.ai.read", "ats.ai.retry", "ats.reports.read", "ats.users.manage",
     "admin.users.read", "admin.users.create", "admin.users.update", "admin.users.disable",
@@ -37,6 +38,7 @@ CATALOG = {
     "cms.content.publish", "cms.releases.rollback", "cms.media.read", "cms.media.preview", "cms.media.upload",
     "cms.media.variants.generate",
     "cms.preview.create",
+    "application_form.read", "application_form.edit", "application_form.publish",
 }
 VIEWER = {"ats.candidates.read", "ats.applications.read", "ats.jobs.read",
           "ats.resumes.view", "ats.ai.read", "ats.reports.read"}

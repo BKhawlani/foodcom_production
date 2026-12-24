@@ -29,6 +29,7 @@ const CmsSectionGroup = lazy(() => cmsFeature().then(module => ({ default: modul
 const CmsSectionDetail = lazy(() => cmsFeature().then(module => ({ default: module.CmsSectionDetail })))
 const CmsPlaceholder = lazy(() => cmsFeature().then(module => ({ default: module.CmsPlaceholder })))
 const Inquiries = lazy(() => import('../features/inquiries/inquiries'))
+const ApplicationForm = lazy(() => import('../features/application-form/application-form'))
 
 function DocumentTitle() {
   const { t } = useTranslation()
@@ -64,6 +65,7 @@ export const router = createBrowserRouter([
             ] },
             { path: 'ai-monitor', id: 'ai-monitor', element: <Suspense fallback={<RouteLoading />}><Restricted path="/ai-monitor"><AIMonitor /></Restricted></Suspense> },
             { path: 'settings', id: 'settings', element: <Suspense fallback={<RouteLoading />}><Settings /></Suspense> },
+            { path: 'application-form', id: 'application-form', element: <Suspense fallback={<RouteLoading />}><Restricted path="/application-form" connected><ApplicationForm /></Restricted></Suspense> },
             { path: 'jobs', id: 'jobs', element: <Suspense fallback={<RouteLoading />}><Restricted path="/jobs" connected><Jobs /></Restricted></Suspense> },
             { path: 'ats/users', id: 'ats-users', element: <Suspense fallback={<RouteLoading />}><Restricted path="/ats/users" connected><Users key="ats" scope="ats" /></Restricted></Suspense> },
             { path: 'admin/users', id: 'users', element: <Suspense fallback={<RouteLoading />}><Restricted path="/admin/users" connected><Users key="global" /></Restricted></Suspense> },

@@ -12,6 +12,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+const siteTarget = process.env.FOODCOM_SITE_TARGET ?? "corporate";
+if (siteTarget !== "corporate" && siteTarget !== "careers-portal") throw new Error(`Unsupported FOODCOM_SITE_TARGET: ${siteTarget}`);
+const isCareersPortal = siteTarget === "careers-portal";
+const careersPortalSite = process.env.PUBLIC_CAREERS_PORTAL_URL ?? "http://localhost:4322";
 const pdfSource = dirname(require.resolve("pdfjs-dist/package.json"));
 const localApi = {
   name: "foodcom-local-careers",
@@ -24,7 +28,7 @@ const localApi = {
     }
     server.middlewares.use("/_careers/pdfjs", pdf);
     server.middlewares.use(async (request, response, next) => {
-      if (!request.url || !isPublicApi(request.url)) return next();
+      if (!request.url || !isPublicApi(request.url, isCareersPortal)) return next();
       const host = request.headers.host;
       const safeHost = host === `localhost:${request.socket.localPort}` || host === `127.0.0.1:${request.socket.localPort}`;
       if (!safeHost || (request.method !== "GET" && (request.headers.origin !== `http://${host}` ||
@@ -37,16 +41,21 @@ const localApi = {
         const abort = new AbortController();
         response.once("close", () => abort.abort());
         const headers = new Headers();
-        for (const name of ["origin", "content-type", "content-length", "sec-fetch-site", "x-careers-permit"]) {
+        const candidateAuth = new URL(request.url, `http://${host}`).pathname.startsWith("/api/candidate/");
+        const forwardedHeaders = ["origin", "content-type", "content-length", "sec-fetch-site", "x-careers-permit",
+          ...(candidateAuth ? ["cookie", "x-csrf-token"] : [])];
+        for (const name of forwardedHeaders) {
           const value = request.headers[name];
           if (typeof value === "string") headers.set(name, value);
         }
         const input = new Request(new URL(request.url, `http://${host}`), {
           method: request.method, headers, signal: abort.signal,
-          ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
+          ...(request.method !== "GET" && request.method !== "HEAD" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
         });
-        const result = await proxyPublicApi(input, backend, true);
-        result.headers.forEach((value, key) => response.setHeader(key, value));
+        const result = await proxyPublicApi(input, backend, true, isCareersPortal);
+        result.headers.forEach((value, key) => { if (key.toLowerCase() !== "set-cookie") response.setHeader(key, value); });
+        const setCookies = typeof result.headers.getSetCookie === "function" ? result.headers.getSetCookie() : [];
+        if (setCookies.length) response.setHeader("Set-Cookie", setCookies);
         response.statusCode = result.status;
         if (result.body) await pipeline(Readable.fromWeb(result.body), response);
         else response.end();
@@ -63,9 +72,10 @@ const localApi = {
 };
 
 export default defineConfig({
-  site: company.siteUrl,
+  site: isCareersPortal ? careersPortalSite : company.siteUrl,
+  srcDir: isCareersPortal ? "./src/careers-portal" : "./src",
   publicDir: process.env.FOODCOM_PUBLIC_DIR ?? "./public",
-  cacheDir: process.env.FOODCOM_ASTRO_CACHE_DIR ?? "./.astro",
+  cacheDir: process.env.FOODCOM_ASTRO_CACHE_DIR ?? (isCareersPortal ? "./.astro-careers-portal" : "./.astro"),
   outDir: process.env.FOODCOM_OUT_DIR ?? "./dist",
   output: "static",
   trailingSlash: "always",
@@ -81,6 +91,7 @@ export default defineConfig({
         if (command === "dev") updateConfig({ trailingSlash: "ignore" });
       },
       "astro:build:done": async ({ dir }) => {
+        if (isCareersPortal) return;
         const require = createRequire(import.meta.url);
         const source = dirname(require.resolve("pdfjs-dist/package.json"));
         const destination = join(fileURLToPath(dir), "_careers", "pdfjs");

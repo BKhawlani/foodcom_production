@@ -1,0 +1,13 @@
+---
+import CandidateAuthFlow from "../../components/CandidateAuthFlow.astro";
+import { portalLocales } from "../../i18n.ts";
+import type { Locale } from "../../../config/locales.ts";
+
+export function getStaticPaths() {
+  return portalLocales.map((locale) => ({ params: { locale } }));
+}
+
+const locale = Astro.params.locale as Locale;
+---
+
+<CandidateAuthFlow {locale} mode="verify" />

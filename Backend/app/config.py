@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -17,6 +18,24 @@ class Settings(BaseSettings):
     reporting_timezone: str = "Asia/Riyadh"
     dashboard_public_origin: str = "http://localhost:8000"
     careers_allowed_origin: str = "http://localhost:8000"
+    candidate_allowed_origin: str | None = None
+    candidate_portal_url: str = "http://localhost:4322"
+    candidate_turnstile_site_key: str = ""
+    candidate_turnstile_secret_key: SecretStr = SecretStr("")
+    email_provider: Literal["smtp", "mock"] = "smtp"
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from_email: str = ""
+    smtp_from_name: str = "Foodcom Careers"
+    smtp_starttls: bool = True
+    smtp_timeout_seconds: int = Field(15, ge=2, le=30)
+    candidate_token_hmac_key: SecretStr = SecretStr("")
+    candidate_otp_expiry_seconds: int = Field(600, ge=60, le=3600)
+    candidate_otp_resend_cooldown_seconds: int = Field(60, ge=30, le=3600)
+    candidate_otp_max_attempts: int = Field(5, ge=1, le=10)
+    candidate_password_reset_expiry_seconds: int = Field(900, ge=300, le=3600)
     careers_mode: str = "off"
     privacy_notice_version: str = ""
     turnstile_site_key: str = ""
@@ -94,7 +113,20 @@ class Settings(BaseSettings):
             raise ValueError("Invalid service mode")
         if not self.local and "synthetic" in {self.careers_mode, self.contact_mode}:
             raise ValueError("Synthetic intake requires an isolated local environment")
-        origins = (self.dashboard_public_origin, *self.careers_origins)
+        if not self.local and self.email_provider == "mock":
+            raise ValueError("Mock email delivery is restricted to local environments")
+        if not self.local:
+            token_key = self.candidate_token_hmac_key.get_secret_value()
+            if len(token_key.encode()) < 32 or "replace_with" in token_key.casefold():
+                raise ValueError("A private candidate token HMAC key is required outside local development")
+            if (self.email_provider != "smtp" or not self.smtp_username or not self.smtp_password.get_secret_value()
+                    or "@" not in self.smtp_from_email or not self.smtp_starttls):
+                raise ValueError("Valid STARTTLS email configuration is required outside local development")
+            if not self.candidate_turnstile_site_key or not self.candidate_turnstile_secret_key.get_secret_value():
+                raise ValueError("Candidate registration Turnstile must be configured outside local development")
+        if bool(self.candidate_turnstile_site_key) != bool(self.candidate_turnstile_secret_key.get_secret_value()):
+            raise ValueError("Candidate Turnstile site and secret keys must be configured together")
+        origins = (self.dashboard_public_origin, *self.careers_origins, *self.candidate_origins)
         for origin in origins:
             url = urlsplit(origin)
             if (not url.hostname or url.username or url.password or url.path
@@ -103,6 +135,14 @@ class Settings(BaseSettings):
             loopback = url.hostname in {"localhost", "127.0.0.1", "::1"}
             if url.scheme != "https" and not (self.local and loopback and url.scheme == "http"):
                 raise ValueError("Deployment origins require HTTPS")
+        portal = urlsplit(self.candidate_portal_url)
+        portal_loopback = portal.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (not portal.hostname or portal.username or portal.password or portal.query or portal.fragment
+                or portal.scheme not in {"http", "https"}
+                or (portal.scheme != "https" and not (self.local and portal_loopback))):
+            raise ValueError("Candidate portal URL must use a safe local or HTTPS origin")
+        if "\r" in self.smtp_from_name or "\n" in self.smtp_from_name:
+            raise ValueError("Invalid email sender name")
         for value, expected in ((self.gemini_base_url, "generativelanguage.googleapis.com"),
                                 (self.nvidia_base_url, "integrate.api.nvidia.com")):
             url = urlsplit(value)
@@ -127,6 +167,11 @@ class Settings(BaseSettings):
     @property
     def careers_origins(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(item.strip() for item in self.careers_allowed_origin.split(",") if item.strip()))
+
+    @property
+    def candidate_origins(self) -> tuple[str, ...]:
+        value = self.candidate_allowed_origin or self.careers_allowed_origin
+        return tuple(dict.fromkeys(item.strip() for item in value.split(",") if item.strip()))
 
     def careers_origin_allowed(self, origin: str) -> bool:
         return origin in self.careers_origins

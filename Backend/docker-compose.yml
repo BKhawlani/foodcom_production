@@ -61,8 +61,8 @@ services:
     environment:
       CAREERS_ALLOWED_ORIGIN: ${CMS_WEBSITE_ORIGINS:-http://localhost:4340,http://localhost:8000}
       CONTACT_PRIVACY_NOTICE_VERSION: ${CONTACT_PRIVACY_NOTICE_VERSION:-foodcom-local-v1}
-      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
-      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v5
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v5
     restart: unless-stopped
     networks: [private_db, edge]
     ports: ["127.0.0.1:8000:8000"]
@@ -92,6 +92,25 @@ services:
       timeout: 8s
       retries: 3
 
+  candidate-notification-worker:
+    <<: *app
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.candidate_notification_worker"]
+    environment:
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-2}
+    volumes: []
+    networks: [private_db, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 100s
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "from app.database import session_factory; from sqlalchemy import text; s=session_factory()(); s.execute(text('SELECT 1')); s.close()"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+
   cms-worker:
     image: foodcom-cms-worker:local
     build:
@@ -102,13 +121,14 @@ services:
     command: ["python", "-m", "app.workers.cms_worker"]
     environment:
       CMS_PREVIEW_ROOT: /data/cms-previews
-      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v5
       CMS_PREVIEW_BUILD_TIMEOUT: 600
       CMS_PREVIEW_TTL_HOURS: 24
       CMS_PREVIEW_RETENTION: 12
       CMS_WEBSITE_DIST_ROOT: /data/website-dist
       CMS_WEBSITE_SOURCE_ROOT: /srv/Foodcom_website/public
-      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v5
+      PUBLIC_CAREERS_PORTAL_URL: ${PUBLIC_CAREERS_PORTAL_URL:-http://localhost:4322}
       CMS_PUBLISH_BUILD_TIMEOUT: 600
       CMS_RELEASE_RETENTION_COUNT: ${CMS_RELEASE_RETENTION_COUNT:-3}
     volumes:

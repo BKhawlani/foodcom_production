@@ -223,6 +223,24 @@ class CareersEditorial(StrictModel):
     openings_intro: LocalizedText
     application_heading: LocalizedText
     application_intro: LocalizedText
+    portal_hero_cta_label: LocalizedText = Field(default_factory=lambda: LocalizedText(values={
+        "ar": "استكشف الفرص الوظيفية", "en": "Explore career opportunities",
+        "tr": "Kariyer fırsatlarını keşfedin", "id": "Jelajahi peluang karier",
+    }))
+    portal_cta_heading: LocalizedText = Field(default_factory=lambda: LocalizedText(values={
+        "ar": "انضم إلى فودكوم", "en": "Build your career with Foodcom",
+        "tr": "Foodcom’da kariyerinize yön verin", "id": "Bangun karier Anda bersama Foodcom",
+    }))
+    portal_cta_description: LocalizedText = Field(default_factory=lambda: LocalizedText(values={
+        "ar": "اكتشف الفرص المناسبة لك وانضم إلى فريق يساهم في تطوير قطاع خدمات الطعام.",
+        "en": "Explore opportunities that fit your ambitions and join a team advancing food services.",
+        "tr": "Hedeflerinize uygun fırsatları keşfedin ve yiyecek hizmetleri sektörünü geliştiren ekibimize katılın.",
+        "id": "Temukan peluang yang sesuai dengan tujuan Anda dan bergabunglah dengan tim yang memajukan layanan pangan.",
+    }))
+    portal_cta_button_label: LocalizedText = Field(default_factory=lambda: LocalizedText(values={
+        "ar": "زيارة بوابة الوظائف", "en": "Visit the Careers Portal",
+        "tr": "Kariyer Portalını ziyaret edin", "id": "Kunjungi Portal Karier",
+    }))
 
 
 class ContactEditorial(StrictModel):

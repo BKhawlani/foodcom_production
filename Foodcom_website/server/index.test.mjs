@@ -80,3 +80,52 @@ test("local verification preserves backend validation and reports forwarding fai
   await new Promise((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
   await verify(502, "backend_unreachable");
 });
+
+test("candidate authentication forwarding is portal-only and preserves cookies and CSRF", async t => {
+  const seen = [];
+  const backend = await listen(createServer(async (request, response) => {
+    seen.push({ method: request.method, path: request.url, origin: request.headers.origin,
+      cookie: request.headers.cookie, csrf: request.headers["x-csrf-token"] });
+    if (request.method === "POST") {
+      assert.deepEqual(JSON.parse(await new Response(request).text()), { email: "candidate@example.test", password: "private-pass" });
+      response.setHeader("Set-Cookie", "candidate_session=opaque-test-cookie; Path=/; HttpOnly; SameSite=Strict");
+      response.writeHead(201, { "Content-Type": "application/json" });
+      return response.end(JSON.stringify({ schemaVersion: 1, data: { email: "candidate@example.test", verifiedAt: 1, expiresAt: 2, csrfToken: "csrf-test-value" } }));
+    }
+    if (request.url === "/api/candidate/application-form") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      return response.end(JSON.stringify({ schemaVersion: 1, data: { version: 2, title: {}, sections: [] } }));
+    }
+    response.writeHead(204);
+    response.end();
+  }), t);
+  const app = await listen(createServer(createApp({ NODE_ENV: "test", BACKEND_ORIGIN: backend, FOODCOM_SITE_TARGET: "careers-portal" })), t);
+  const login = await fetch(`${app}/api/candidate/session`, {
+    method: "POST", headers: { Origin: app, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "candidate@example.test", password: "private-pass" }),
+  });
+  assert.equal(login.status, 201);
+  assert.match(login.headers.get("set-cookie") ?? "", /^candidate_session=opaque-test-cookie;/);
+  assert.equal(seen[0].origin, app);
+
+  const logout = await fetch(`${app}/api/candidate/session`, {
+    method: "DELETE", headers: { Origin: app, Cookie: "candidate_session=opaque-test-cookie", "X-CSRF-Token": "csrf-test-value" },
+  });
+  assert.equal(logout.status, 204);
+  assert.deepEqual(seen[1], { method: "DELETE", path: "/api/candidate/session", origin: app,
+    cookie: "candidate_session=opaque-test-cookie", csrf: "csrf-test-value" });
+
+  const publishedForm = await fetch(`${app}/api/candidate/application-form`, {
+    headers: { Cookie: "candidate_session=opaque-test-cookie" },
+  });
+  assert.equal(publishedForm.status, 200);
+  assert.deepEqual(seen[2], { method: "GET", path: "/api/candidate/application-form", origin: undefined,
+    cookie: "candidate_session=opaque-test-cookie", csrf: undefined });
+
+  const corporate = await listen(createServer(createApp({ NODE_ENV: "test", BACKEND_ORIGIN: backend })), t);
+  const hidden = await fetch(`${corporate}/api/candidate/session`);
+  assert.equal(hidden.status, 404);
+  const corporateForm = await fetch(`${corporate}/api/candidate/application-form`);
+  assert.equal(corporateForm.status, 404);
+  assert.equal(seen.length, 3);
+});

@@ -5,10 +5,12 @@ import { Outlet } from 'react-router-dom'
 import { emptyFilters } from './candidate-model'
 import type { CandidateFilters } from './candidate-model'
 import type { CandidateId } from '../../domain/recruitment'
+import type { CandidateApplicationStatus } from '../../data/dashboard-dto'
 import { useWorkspacePreferences } from '../../app/workspace-preferences'
 
 interface CandidateView {
   search: string
+  applicationStatus: CandidateApplicationStatus | ''
   filters: CandidateFilters
   sorting: SortingState
   pagination: PaginationState
@@ -25,7 +27,7 @@ const CandidateViewContext = createContext<{
 export function CandidatesState() {
   const { preferences } = useWorkspacePreferences()
   const [view, update] = useState<CandidateView>({
-    search: '', filters: emptyFilters, sorting: [{ id: 'applied', desc: true }],
+    search: '', applicationStatus: '', filters: emptyFilters, sorting: [{ id: 'applied', desc: true }],
     pagination: { pageIndex: 0, pageSize: preferences.pageSize }, selection: {},
   })
   const scroll = useRef({ page: 0, table: 0 })

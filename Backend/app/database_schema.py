@@ -60,6 +60,90 @@ password_reset_tokens = table("password_reset_tokens", identifier(), ref("user_i
                               instant("created_at", True, True))
 rate_buckets = table("rate_buckets", identifier(), instant("window_at", True),
                      Column("hits", Integer, nullable=False))
+candidate_accounts = table(
+    "candidate_accounts", identifier(), string("email", 254, required=True, unique=True),
+    string("password_hash", 512, required=True), instant("email_verified_at"),
+    Column("active", Boolean, nullable=False, server_default=text("true")),
+    Column("security_version", BigInteger, nullable=False, server_default=text("0")),
+    Column("candidate_id", String(128), ForeignKey("candidates.id", ondelete="SET NULL")),
+    string("preferred_locale", 2, required=True, server_default="en"),
+    instant("last_login_at"), *history(),
+    UniqueConstraint("candidate_id", name="uq_candidate_accounts_candidate"),
+    CheckConstraint("email = lower(email) AND email = btrim(email)", name="candidate_account_normalized_email"),
+    CheckConstraint("security_version >= 0", name="candidate_account_security_version"),
+    CheckConstraint("preferred_locale IN ('ar','en','tr','id')", name="candidate_account_locale"),
+)
+candidate_sessions = table(
+    "candidate_sessions", identifier(), Column("account_id", String(128), ForeignKey("candidate_accounts.id", ondelete="CASCADE"), nullable=False),
+    string("token_hash", 64, required=True, unique=True),
+    Column("security_version", BigInteger, nullable=False), instant("expires_at", True),
+    instant("revoked_at"), instant("created_at", True, True),
+    CheckConstraint("expires_at > created_at", name="candidate_session_expiry"),
+    CheckConstraint("security_version >= 0", name="candidate_session_security_version"),
+)
+Index("ix_candidate_sessions_account", candidate_sessions.c.account_id, candidate_sessions.c.expires_at)
+candidate_email_tokens = table(
+    "candidate_email_tokens", identifier(), Column("account_id", String(128), ForeignKey("candidate_accounts.id", ondelete="CASCADE"), nullable=False),
+    string("purpose", 24, required=True), string("token_hash", 64, required=True, unique=True),
+    instant("expires_at", True), Column("attempts", Integer, nullable=False, server_default=text("0")),
+    instant("consumed_at"), instant("revoked_at"), instant("created_at", True, True),
+    CheckConstraint("purpose IN ('verification','password_recovery')", name="candidate_email_token_purpose"),
+    CheckConstraint("attempts >= 0 AND attempts <= 100", name="candidate_email_token_attempts"),
+    CheckConstraint("expires_at > created_at", name="candidate_email_token_expiry"),
+)
+Index("ix_candidate_email_tokens_account", candidate_email_tokens.c.account_id,
+      candidate_email_tokens.c.purpose, candidate_email_tokens.c.created_at.desc())
+application_forms = table(
+    "application_forms", identifier(), string("form_key", 64, required=True, unique=True),
+    Column("draft_configuration", JSONB, nullable=False),
+    Column("lock_version", BigInteger, nullable=False, server_default=text("1")),
+    ref("published_version_id", "application_form_versions.id", optional=True),
+    ref("updated_by", "users.id", optional=True), *history(),
+    CheckConstraint("lock_version > 0", name="application_form_lock_version_positive"),
+)
+application_form_versions = table(
+    "application_form_versions", identifier(),
+    Column("form_id", String(128), ForeignKey("application_forms.id", ondelete="RESTRICT"), nullable=False),
+    Column("version_number", Integer, nullable=False),
+    Column("configuration", JSONB, nullable=False),
+    ref("published_by", "users.id"), instant("published_at", True, True),
+    UniqueConstraint("form_id", "version_number", name="uq_application_form_version_number"),
+    CheckConstraint("version_number > 0", name="application_form_version_positive"),
+)
+candidate_application_drafts = table(
+    "candidate_application_drafts", identifier(),
+    Column("account_id", String(128), ForeignKey("candidate_accounts.id", ondelete="CASCADE"), nullable=False, unique=True),
+    Column("form_version_id", String(128), ForeignKey("application_form_versions.id", ondelete="RESTRICT"), nullable=False),
+    string("intent_type", 16, required=True),
+    Column("job_id", String(128), ForeignKey("jobs.id", ondelete="RESTRICT")),
+    Column("answers", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("current_step", Integer, nullable=False, server_default=text("0")),
+    Column("lock_version", BigInteger, nullable=False, server_default=text("1")),
+    *history(),
+    CheckConstraint("(intent_type = 'general' AND job_id IS NULL) OR (intent_type = 'job' AND job_id IS NOT NULL)",
+                    name="candidate_draft_intent_job"),
+    CheckConstraint("current_step >= 0", name="candidate_draft_step_nonnegative"),
+    CheckConstraint("lock_version > 0", name="candidate_draft_lock_positive"),
+)
+Index("ix_candidate_application_drafts_version", candidate_application_drafts.c.form_version_id)
+candidate_application_documents = table(
+    "candidate_application_documents", identifier(),
+    Column("draft_id", String(128), ForeignKey("candidate_application_drafts.id", ondelete="CASCADE"), nullable=False),
+    string("field_id", 64, required=True), string("original_filename", 255, required=True),
+    string("storage_key", 64, required=True, unique=True), string("media_type", 100, required=True),
+    Column("size", BigInteger, nullable=False), string("sha256", 64, required=True),
+    string("validation_status", 24, required=True, server_default="validated"),
+    instant("uploaded_at", True, True),
+    CheckConstraint("size > 0", name="candidate_document_positive_size"),
+    CheckConstraint("media_type IN ('application/pdf','image/jpeg','image/png')", name="candidate_document_media_type"),
+    CheckConstraint("validation_status = 'validated'", name="candidate_document_validation_status"),
+)
+Index("ix_candidate_application_documents_draft_field", candidate_application_documents.c.draft_id,
+      candidate_application_documents.c.field_id, candidate_application_documents.c.uploaded_at)
+candidate_document_cleanup = table(
+    "candidate_document_cleanup", identifier(), string("storage_key", 64, required=True, unique=True),
+    instant("created_at", True, True),
+)
 inquiries = table(
     "inquiries", identifier(), string("reference", 36, required=True, unique=True),
     string("full_name", 150, required=True), string("company", 150),
@@ -137,6 +221,35 @@ applications = table("applications", identifier(), ref("candidate_id", "candidat
                      instant("consent_at"), string("privacy_notice_version", 100),
                      instant("submitted_at", True, True), instant("updated_at", True, True),
                      ForeignKeyConstraint(["resume_id", "candidate_id"], ["resumes.id", "resumes.candidate_id"]))
+application_responses = table(
+    "application_responses", identifier(), ref("application_id", "applications.id"),
+    ref("account_id", "candidate_accounts.id"),
+    ref("form_version_id", "application_form_versions.id"), string("reference", 32, required=True, unique=True),
+    Column("answers", JSONB, nullable=False), instant("submitted_at", True, True),
+    UniqueConstraint("application_id", name="uq_application_response_application"),
+    UniqueConstraint("account_id", name="uq_application_response_account"),
+)
+application_documents = table(
+    "application_documents", identifier(), ref("application_id", "applications.id"),
+    string("field_id", 64, required=True), string("field_key", 64, required=True),
+    string("filename", 255, required=True), string("storage_key", 64, required=True, unique=True),
+    string("media_type", 100, required=True), Column("size", BigInteger, nullable=False),
+    string("sha256", 64, required=True), instant("uploaded_at", True, True),
+    CheckConstraint("size > 0", name="application_document_positive_size"),
+    CheckConstraint("media_type IN ('application/pdf','image/jpeg','image/png')", name="application_document_media_type"),
+)
+candidate_notification_outbox = table(
+    "candidate_notification_outbox", identifier(), ref("application_id", "applications.id"),
+    ref("account_id", "candidate_accounts.id"), string("event_type", 40, required=True),
+    string("dedupe_key", 200, required=True, unique=True), string("recipient", 254, required=True),
+    string("locale", 2, required=True), Column("payload", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    string("status", 16, required=True, server_default="queued"),
+    Column("attempts", Integer, nullable=False, server_default=text("0")), instant("next_attempt_at", True, True),
+    instant("lease_until"), string("lease_token", 64), string("last_error_code", 64), instant("sent_at"), *history(),
+    CheckConstraint("status IN ('queued','sending','sent','failed')", name="candidate_notification_status"),
+    CheckConstraint("attempts >= 0 AND attempts <= 5", name="candidate_notification_attempts"),
+    CheckConstraint("locale IN ('ar','en')", name="candidate_notification_locale"),
+)
 ai_jobs = table("ai_jobs", identifier(), ref("resume_id", "resumes.id"),
                 string("status", required=True), Column("attempts", Integer, nullable=False, server_default="0"),
                 Column("max_attempts", Integer, nullable=False, server_default="3"),
@@ -165,7 +278,8 @@ intake_receipts = table("intake_receipts", identifier(), string("request_hash", 
 interviews = table("interviews", identifier(), ref("application_id", "applications.id"),
                    ref("interviewer_id", "users.id", optional=True), string("interview_type", 80),
                    instant("scheduled_at"), string("meeting_link", 1000), string("status", 50),
-                   Column("feedback", Text), *history())
+                   Column("feedback", Text), string("timezone", 64), string("location", 500),
+                   string("instructions", 2000), *history())
 application_history = table("application_history", identifier(), ref("application_id", "applications.id"),
                             ref("actor_id", "users.id", optional=True), string("action", required=True),
                             string("old_status", 32), string("new_status", 32), instant("created_at", True, True))
@@ -336,6 +450,10 @@ Index("ix_cms_media_sha_category", cms_media.c.sha256, cms_media.c.category)
 Index("ix_app_candidate_date", applications.c.candidate_id, applications.c.submitted_at.desc(), applications.c.id)
 Index("ix_app_date", applications.c.submitted_at.desc(), applications.c.id)
 Index("ix_app_resume", applications.c.resume_id)
+Index("ix_application_documents_application", application_documents.c.application_id, application_documents.c.uploaded_at)
+Index("ix_candidate_notification_queue", candidate_notification_outbox.c.next_attempt_at,
+      candidate_notification_outbox.c.created_at,
+      postgresql_where=candidate_notification_outbox.c.status.in_(["queued", "sending"]))
 Index("ix_resumes_candidate", resumes.c.candidate_id)
 Index("ix_queue_due", ai_jobs.c.status, ai_jobs.c.next_retry_at)
 Index("ix_ai_waiting", resumes.c.ai_waiting_at, resumes.c.id, postgresql_where=resumes.c.ai_waiting_at.is_not(None))

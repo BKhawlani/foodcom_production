@@ -18,7 +18,8 @@ export const columnDefinitions = {
   specialization: { label: 'specialization', size: 117 },
   city: { label: 'city', size: 86 },
   applied: { label: 'latestApplication', size: 112 },
-  status: { label: 'status', size: 148 },
+  applicationStatus: { label: 'applicationStatus', size: 156 },
+  status: { label: 'resumeAnalysisStatus', size: 148 },
   email: { label: 'email', size: 196, optional: true },
   phone: { label: 'phone', size: 144, optional: true },
   nationality: { label: 'nationality', size: 110, optional: true },
@@ -73,6 +74,12 @@ export function saveColumnPreferences(preferences: ColumnPreferences) {
 
 const helper = createColumnHelper<CandidateRow>()
 
+const applicationStatusLabels = {
+  received: 'applicationStatusReceived', underReview: 'applicationStatusUnderReview', closed: 'applicationStatusClosed',
+  interviewRequested: 'applicationStatusInterviewRequested', interviewScheduled: 'applicationStatusInterviewScheduled',
+  accepted: 'applicationStatusAccepted', notSelected: 'applicationStatusRejected',
+} satisfies Record<NonNullable<CandidateRow['applicationStatus']>, MessageKey>
+
 export function createCandidateColumns(t: TFunction, language: AppLanguage, beforeProfile: () => void) {
   const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' })
   const column = (id: CandidateColumn) => ({ id, header: t(columnDefinitions[id].label), size: columnDefinitions[id].size })
@@ -96,6 +103,15 @@ export function createCandidateColumns(t: TFunction, language: AppLanguage, befo
           <bdi lang={original.candidate.language ?? undefined}>{getValue()}</bdi>
         </Link>
       ),
+    }),
+    helper.accessor((row) => row.applicationStatus ?? undefined, {
+      ...column('applicationStatus'), sortUndefined: 'last',
+      sortingFn: (a, b, id) => collator.compare(a.getValue(id), b.getValue(id)),
+      cell: ({ getValue }) => {
+        const value = getValue()
+        return value ? <span className={`candidate-application-status candidate-application-status--${value}`}>{t(applicationStatusLabels[value])}</span>
+          : <span className="candidate-missing">{t('unavailable')}</span>
+      },
     }),
     textColumn('title', (row) => row.title, 'resume'),
     helper.accessor((row) => row.preferredField ? t(fieldLabels[fieldGroup(row.preferredField)]) : undefined, {

@@ -172,6 +172,7 @@ def main():
         tasks = [executor.submit(loop) for _ in range(config.worker_concurrency)]
         for task in tasks:
             task.result()
+    notification_thread.join(timeout=10)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,179 @@
+---
+import PortalLayout from "../layouts/PortalLayout.astro";
+import PortalHeader from "./PortalHeader.astro";
+import PortalFooter from "./PortalFooter.astro";
+import type { Locale } from "../../config/locales.ts";
+const { locale } = Astro.props as { locale: Locale };
+const ar = locale === "ar";
+const title = ar ? "طلب التوظيف الخاص بي" : "My Application";
+---
+<PortalLayout locale={locale} title={`${title} | Foodcom Careers`}>
+  <main id="main-content" class="portal-auth-main">
+    <PortalHeader {locale} />
+    <section class="portal-application portal-tracking" data-my-application data-locale={locale} lang={locale} dir={ar ? "rtl" : "ltr"}>
+      <header class="portal-tracking__header">
+        <h1 tabindex="-1" data-my-application-heading>{title}</h1>
+        <p>{ar ? "تابع حالة طلبك وآخر التحديثات من فريق التوظيف." : "Review your application status and the latest updates from our recruitment team."}</p>
+      </header>
+      <p role="status" aria-live="polite" data-my-application-status>{ar ? "جارٍ تحميل طلبك…" : "Loading your application…"}</p>
+      <div role="alert" data-my-application-error hidden></div>
+      <button class="portal-action" type="button" data-my-application-retry hidden>{ar ? "إعادة المحاولة" : "Try again"}</button>
+      <div class="portal-tracking__content" data-my-application-content hidden></div>
+    </section>
+    <PortalFooter {locale} />
+  </main>
+</PortalLayout>
+<script>
+  import { CandidateApiError, getCandidateSession } from "../auth-client.ts";
+  import { getCurrentDraft } from "../application-draft-client.ts";
+  import { getSubmittedApplication } from "../application-tracking-client.ts";
+  const root = document.querySelector<HTMLElement>("[data-my-application]");
+  const locale = root?.dataset.locale === "ar" ? "ar" : "en";
+  const ar = locale === "ar";
+  const text = ar ? {
+    loading: "جارٍ تحميل طلبك…", none: "ليس لديك طلب توظيف مُرسل حتى الآن.", start: "استكشف الوظائف", resume: "متابعة الطلب المحفوظ",
+    reference: "رقم الطلب", submitted: "تاريخ الإرسال", position: "المجال المفضل", vacancy: "الوظيفة الشاغرة", updated: "آخر تحديث",
+    status: { under_review: "قيد المراجعة", interview_requested: "طلب مقابلة", interview_scheduled: "تم تحديد موعد المقابلة", accepted: "تم قبول الطلب", not_selected: "لم يتم قبول الطلب" },
+    explanation: { under_review: "يراجع فريق التوظيف طلبك، وسيتم إبلاغك عند توفر تحديث.", interview_requested: "طلب فريق التوظيف إجراء مقابلة. ستظهر التفاصيل هنا عند اعتمادها.", interview_scheduled: "تم تحديد موعد للمقابلة. راجع التفاصيل والتعليمات أدناه.", accepted: "تم قبول طلبك. سيتواصل معك فريق التوظيف بشأن الخطوات التالية.", not_selected: "لن نتمكن من متابعة طلبك لهذه الفرصة. نشكرك على اهتمامك بفودكوم." },
+    interview: "تفاصيل المقابلة", requested: "تم طلب مقابلة؛ ستظهر تفاصيل الموعد عند تحديدها.", date: "التاريخ والوقت", zone: "المنطقة الزمنية", type: "النوع", location: "الموقع", link: "رابط الاجتماع", instructions: "التعليمات", updates: "تحديثات الطلب", error: "تعذر تحميل طلبك. حاول مرة أخرى.",
+  } : {
+    loading: "Loading your application…", none: "You have not submitted an application yet.", start: "Explore vacancies", resume: "Resume saved application",
+    reference: "Application reference", submitted: "Submitted", position: "Preferred position", vacancy: "Applied vacancy", updated: "Last update",
+    status: { under_review: "Under Review", interview_requested: "Interview Requested", interview_scheduled: "Interview Scheduled", accepted: "Accepted", not_selected: "Not Selected" },
+    explanation: { under_review: "Our recruitment team is reviewing your application. We will share an update when one is available.", interview_requested: "The recruitment team has requested an interview. Details will appear here once confirmed.", interview_scheduled: "An interview has been scheduled. Review its details and instructions below.", accepted: "Your application has been accepted. The recruitment team will contact you about next steps.", not_selected: "We are unable to proceed with your application for this opportunity. Thank you for your interest in Foodcom." },
+    interview: "Interview details", requested: "An interview has been requested. Scheduling details will appear here when confirmed.", date: "Date and time", zone: "Time zone", type: "Type", location: "Location", link: "Meeting link", instructions: "Instructions", updates: "Application updates", error: "Your application could not be loaded. Try again.",
+  };
+  const interviewCopy = ar ? {
+    method: "\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u0645\u0642\u0627\u0628\u0644\u0629", date: "\u0627\u0644\u062a\u0627\u0631\u064a\u062e", time: "\u0627\u0644\u0648\u0642\u062a",
+    zone: "\u0627\u0644\u0645\u0646\u0637\u0642\u0629 \u0627\u0644\u0632\u0645\u0646\u064a\u0629", inPerson: "\u062d\u0636\u0648\u0631\u064a\u0629",
+    online: "\u0639\u0646 \u0628\u064f\u0639\u062f", telephone: "\u0647\u0627\u062a\u0641\u064a\u0629", location: "\u0627\u0644\u0645\u0648\u0642\u0639",
+    meeting: "\u0631\u0627\u0628\u0637 \u0627\u0644\u0627\u062c\u062a\u0645\u0627\u0639", phone: "\u062a\u0639\u0644\u064a\u0645\u0627\u062a \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0627\u0644\u0647\u0627\u062a\u0641\u064a",
+    instructions: "\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a", zones: {
+      "Asia/Riyadh": "\u062a\u0648\u0642\u064a\u062a \u0627\u0644\u0645\u0645\u0644\u0643\u0629 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0627\u0644\u0633\u0639\u0648\u062f\u064a\u0629 (GMT+3)",
+      "Asia/Aden": "\u062a\u0648\u0642\u064a\u062a \u0627\u0644\u064a\u0645\u0646 (GMT+3)",
+      "Asia/Dubai": "\u062a\u0648\u0642\u064a\u062a \u0627\u0644\u0625\u0645\u0627\u0631\u0627\u062a \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0627\u0644\u0645\u062a\u062d\u062f\u0629 (GMT+4)",
+      "Europe/Istanbul": "\u062a\u0648\u0642\u064a\u062a \u062a\u0631\u0643\u064a\u0627 (GMT+3)",
+    },
+  } : {
+    method: "Interview Method", date: "Date", time: "Time", zone: "Time zone", inPerson: "In-person", online: "Online", telephone: "Phone",
+    location: "Location", meeting: "Meeting link", phone: "Phone instructions", instructions: "Instructions", zones: {
+      "Asia/Riyadh": "Saudi Arabia Time (GMT+3)", "Asia/Aden": "Yemen Time (GMT+3)",
+      "Asia/Dubai": "United Arab Emirates Time (GMT+4)", "Europe/Istanbul": "Türkiye Time (GMT+3)",
+    },
+  };
+  const status = root?.querySelector<HTMLElement>("[data-my-application-status]");
+  const error = root?.querySelector<HTMLElement>("[data-my-application-error]");
+  const retry = root?.querySelector<HTMLButtonElement>("[data-my-application-retry]");
+  const content = root?.querySelector<HTMLElement>("[data-my-application-content]");
+  function row(label: string, value: string | null | undefined) {
+    if (!value) return null;
+    const item = document.createElement("div"); item.className = "portal-tracking__fact";
+    const term = document.createElement("dt"); term.textContent = label;
+    const detail = document.createElement("dd"); detail.textContent = value;
+    item.append(term, detail); return item;
+  }
+  function date(value: string | null, withTime = false, timeZone?: string | null) {
+    if (!value) return null;
+    const parsed = new Date(value); if (!Number.isFinite(parsed.valueOf())) return null;
+    return new Intl.DateTimeFormat(locale, withTime ? { dateStyle: "medium", timeStyle: "short", ...(timeZone ? { timeZone } : {}) } : { dateStyle: "medium" }).format(parsed);
+  }
+  function interviewDateTime(value: string | null, timeZone: string | null) {
+    if (!value) return null;
+    const instant = new Date(value);
+    if (!Number.isFinite(instant.valueOf())) return null;
+    if (timeZone) {
+      try { new Intl.DateTimeFormat(locale, { timeZone }).format(instant); }
+      catch { return null; }
+    }
+    const zoneOption = timeZone ? { timeZone } : {};
+    return {
+      date: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", ...zoneOption }).format(instant),
+      time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", ...zoneOption }).format(instant),
+    };
+  }
+  function interviewMethod(value: string | null) {
+    const method = value?.trim().toLowerCase().replace(/[ -]/g, "_");
+    if (method && ["in_person", "inperson", "onsite", "office"].includes(method)) return { key: "in_person", label: interviewCopy.inPerson };
+    if (method && ["online", "virtual", "video", "video_call"].includes(method)) return { key: "online", label: interviewCopy.online };
+    if (method && ["telephone", "phone", "phone_call", "call"].includes(method)) return { key: "telephone", label: interviewCopy.telephone };
+    return null;
+  }
+  function timeZoneLabel(value: string | null, instant: string | null) {
+    if (!value) return null;
+    const known = interviewCopy.zones[value as keyof typeof interviewCopy.zones];
+    if (known) return known;
+    const at = instant ? new Date(instant) : new Date();
+    if (!Number.isFinite(at.valueOf())) return null;
+    try { return new Intl.DateTimeFormat(locale, { timeZone: value, timeZoneName: "long" }).formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? null; }
+    catch { return null; }
+  }
+  async function load() {
+    if (!root || !status || !error || !retry || !content) return;
+    status.hidden = false; status.textContent = text.loading; error.hidden = true; retry.hidden = true; content.hidden = true;
+    const session = await getCandidateSession(true).catch(() => null);
+    if (!session) { window.location.replace(`/${locale}/login/?continue=my-application`); return; }
+    try {
+      const app = await getSubmittedApplication();
+      content.replaceChildren();
+      const statusBlock = document.createElement("section"); statusBlock.className = "portal-tracking__status";
+      const statusTitle = document.createElement("h2"); statusTitle.textContent = text.status[app.status];
+      const explanation = document.createElement("p"); explanation.textContent = text.explanation[app.status];
+      statusBlock.setAttribute("aria-label", ar ? "حالة الطلب الحالية" : "Current application status");
+      statusBlock.append(statusTitle, explanation); content.append(statusBlock);
+
+      const info = document.createElement("section"); info.className = "portal-tracking__section";
+      const infoTitle = document.createElement("h2"); infoTitle.textContent = ar ? "معلومات الطلب" : "Application information";
+      const facts = document.createElement("dl"); facts.className = "portal-tracking__facts";
+      for (const item of [row(ar ? "الاسم" : "Candidate", app.candidate.name), row(text.reference, app.reference), row(text.submitted, date(app.submittedAt)),
+        row(text.position, app.preferredPosition?.label?.[locale] ?? app.preferredPosition?.label?.en ?? null), row(text.vacancy, app.vacancy?.title ?? null),
+        row(text.updated, date(app.lastStatusUpdate, true))]) if (item) facts.append(item);
+      info.append(infoTitle, facts); content.append(info);
+
+      if (app.interview && ["requested", "scheduled"].includes(app.interview.status)) {
+        const section = document.createElement("section"); section.className = "portal-tracking__section";
+        const heading = document.createElement("h2"); heading.textContent = text.interview; section.append(heading);
+        if (app.interview.status === "requested") { const note = document.createElement("p"); note.textContent = text.requested; section.append(note); }
+        const facts = document.createElement("dl"); facts.className = "portal-tracking__facts";
+        const method = interviewMethod(app.interview.type);
+        const appointment = interviewDateTime(app.interview.scheduledAt, app.interview.timeZone);
+        const relevantDetails = [
+          row(interviewCopy.method, method?.label), row(interviewCopy.date, appointment?.date), row(interviewCopy.time, appointment?.time),
+          row(interviewCopy.zone, timeZoneLabel(app.interview.timeZone, app.interview.scheduledAt)),
+          row(interviewCopy.location, method?.key === "in_person" ? app.interview.location : null),
+          row(interviewCopy.meeting, method?.key === "online" ? app.interview.meetingLink : null),
+          row(interviewCopy.phone, method?.key === "telephone" ? app.interview.location : null),
+          row(interviewCopy.instructions, app.interview.instructions),
+        ];
+        for (const item of relevantDetails) if (item) facts.append(item);
+        if (facts.children.length) section.append(facts);
+        content.append(section);
+      }
+
+      if (app.updates.length) {
+        const section = document.createElement("section"); section.className = "portal-tracking__section";
+        const heading = document.createElement("h2"); heading.textContent = text.updates;
+        const list = document.createElement("ol"); list.className = "portal-tracking__updates";
+        for (const update of app.updates) {
+          const item = document.createElement("li"); const label = document.createElement("strong");
+          label.textContent = text.status[update.status]; const when = document.createElement("time");
+          when.dateTime = update.createdAt; when.textContent = date(update.createdAt, true) ?? ""; item.append(label, when); list.append(item);
+        }
+        section.append(heading, list); content.append(section);
+      }
+      status.hidden = true; content.hidden = false;
+    } catch (caught) {
+      if (caught instanceof CandidateApiError && caught.status === 404) {
+        try {
+          await getCurrentDraft(); status.textContent = text.none;
+          const link = document.createElement("a"); link.className = "portal-action"; link.href = `/${locale}/apply/`; link.textContent = text.resume;
+          content.replaceChildren(link); content.hidden = false;
+        } catch (draftError) {
+          if (!(draftError instanceof CandidateApiError && draftError.status === 404)) { error.textContent = text.error; error.hidden = false; retry.hidden = false; }
+          else { status.textContent = text.none; const link = document.createElement("a"); link.className = "portal-action"; link.href = `/${locale}/`; link.textContent = text.start; content.replaceChildren(link); content.hidden = false; }
+        }
+      } else { error.textContent = text.error; error.hidden = false; retry.hidden = false; }
+    }
+  }
+  retry?.addEventListener("click", () => { void load(); });
+  void load();
+</script>

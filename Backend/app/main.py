@@ -18,6 +18,9 @@ from app.config import get_settings
 from app.core import DB, Problem, origin_guard
 from app.database import session_factory
 from app.modules.identity import access, admin, ats_users
+from app.modules.identity import candidate_auth
+from app.modules import application_forms
+from app.modules import candidate_deletion
 from app.modules.inquiries import inbox, intake
 from app.modules.cms import api as cms
 from app.modules.cms import preview as cms_preview
@@ -28,11 +31,14 @@ from app.modules.recruitment import manage
 log = logging.getLogger(__name__)
 
 
-def error_response(path, request_id, status, code, headers=None):
+def error_response(path, request_id, status, code, headers=None, details=None):
     if path.startswith(("/api/careers/", "/api/contact/")):
         data = {"success": False, "code": code.lower()}
     else:
-        data = {"schemaVersion": 1, "error": {"code": code.upper(), "requestId": request_id}}
+        error = {"code": code.upper(), "requestId": request_id}
+        if details:
+            error.update(details)
+        data = {"schemaVersion": 1, "error": error}
     return JSONResponse(data, status, headers=headers)
 
 
@@ -45,6 +51,7 @@ class Boundary:
         self.contact_slots = asyncio.Semaphore(4)
         self.permit_slots = asyncio.Semaphore(2)
         self.cms_media_slots = asyncio.Semaphore(get_settings().cms_media_upload_slots)
+        self.candidate_document_slots = asyncio.Semaphore(2)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -57,6 +64,7 @@ class Boundary:
         is_contact = path.startswith("/api/contact/")
         is_upload = path == "/api/careers/apply" and method == "POST"
         is_cms_media_upload = path == "/api/admin/cms/media" and method == "POST"
+        is_candidate_document_upload = path == "/api/candidate/application-drafts/current/documents" and method == "POST"
         is_verify = path == "/api/careers/verify" and method == "POST"
         response_started = False
 
@@ -67,7 +75,7 @@ class Boundary:
                 headers = list(message.get("headers", []))
                 headers += [(b"x-request-id", request_id.encode()), (b"x-content-type-options", b"nosniff"),
                             (b"referrer-policy", b"no-referrer"), (b"x-frame-options", b"DENY")]
-                if path.startswith("/api"):
+                if path.startswith("/api") and not any(name.lower() == b"cache-control" for name, _ in headers):
                     headers += [(b"cache-control", b"no-store" if is_careers or is_contact else b"private, no-store")]
                 if not get_settings().local:
                     headers += [(b"strict-transport-security", b"max-age=31536000")]
@@ -122,6 +130,25 @@ class Boundary:
                     data = await self.read_body(request, careers.MAX_BODY, True, config.careers_upload_seconds)
                     request.state.careers_upload = (data, permit)
                     await self.app(scope, receive, with_headers)
+            elif is_candidate_document_upload:
+                content_type = request.headers.get("content-type", "").lower()
+                if not content_type.startswith("multipart/form-data;") or "boundary=" not in content_type:
+                    raise Problem(415, "UNSUPPORTED_MEDIA_TYPE")
+                self.check_body(request, 12 * 1024 * 1024, False)
+                if self.candidate_document_slots.locked():
+                    raise Problem(503, "UPLOAD_BUSY", {"Retry-After": "5"})
+                async with self.candidate_document_slots:
+                    data = await self.read_body(request, 12 * 1024 * 1024, False, 35)
+                    sent = False
+
+                    async def replay_candidate_upload():
+                        nonlocal sent
+                        if not sent:
+                            sent = True
+                            return {"type": "http.request", "body": data, "more_body": False}
+                        return await request.receive()
+
+                    await self.app(scope, replay_candidate_upload, with_headers)
             elif is_verify:
                 careers.intake_origin(request)
                 if self.verify_slots.locked():
@@ -146,7 +173,7 @@ class Boundary:
                             request_id, error.code, error.status)
             if response_started:
                 raise
-            await error_response(path, request_id, error.status, error.code, error.headers)(scope, receive, with_headers)
+            await error_response(path, request_id, error.status, error.code, error.headers, error.details)(scope, receive, with_headers)
         except Exception as error:
             if response_started:
                 raise
@@ -214,7 +241,7 @@ def create_app():
 
     @api.exception_handler(Problem)
     async def problem(request: Request, error: Problem):
-        return error_response(request.url.path, request.state.request_id, error.status, error.code, error.headers)
+        return error_response(request.url.path, request.state.request_id, error.status, error.code, error.headers, error.details)
 
     @api.exception_handler(RequestValidationError)
     async def invalid(request: Request, error: RequestValidationError):
@@ -232,6 +259,12 @@ def create_app():
             return JSONResponse({"success": False, "code": "invalid_submission", "fields": failures}, 422)
         elif path.startswith("/api/dashboard/"):
             status, code = 400, "INVALID_REQUEST"
+        elif path.startswith("/api/candidate/"):
+            fields = sorted({".".join(str(part) for part in item["loc"][1:]) for item in error.errors()})
+            error_types = sorted({item["type"] for item in error.errors()})
+            log.warning("candidate_auth_rejected request_id=%s stage=request_schema fields=%s types=%s",
+                        request.state.request_id, fields, error_types)
+            status, code = 422, "INVALID_REQUEST"
         else:
             status, code = 422, "INVALID_REQUEST"
         return error_response(path, request.state.request_id, status, code)
@@ -258,7 +291,11 @@ def create_app():
             return JSONResponse({"status": "unavailable", "database": "disconnected"}, status_code=503)
         return {"status": "ok", "database": "connected"}
 
-    for router in (careers.router, dashboard.router, access.router, admin.router, ats_users.router, manage.router,
+    from app.modules import candidate_applications, candidate_recruitment
+
+    for router in (careers.router, dashboard.router, access.router, candidate_auth.router, application_forms.router,
+                   candidate_applications.router, candidate_recruitment.router, candidate_deletion.router,
+                   admin.router, ats_users.router, manage.router,
                    intake.router, inbox.router, cms.router, cms_preview.router, cms_publication.router,
                    cms_revision_deletion.router):
         api.include_router(router)

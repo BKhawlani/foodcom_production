@@ -1,7 +1,7 @@
 export const locales = ["ar", "en", "tr", "id"] as const;
 export type Locale = (typeof locales)[number];
 
-export const defaultLocale = "ar" satisfies Locale;
+export const defaultLocale = "en" satisfies Locale;
 
 export const localeInfo = {
   ar: { direction: "rtl", label: "العربية" },

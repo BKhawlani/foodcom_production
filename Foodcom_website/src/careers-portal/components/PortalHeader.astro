@@ -1,0 +1,84 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import { portalCopy, portalLocales } from "../i18n.ts";
+import { authCopy } from "../auth-copy.ts";
+import LanguageSwitcher from "../../components/layout/LanguageSwitcher.astro";
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const copy = portalCopy[locale];
+const routeSuffix = Astro.url.pathname.replace(/^\/(?:ar|en|tr|id)(?:\/|$)/, "").replace(/^\/+/, "");
+const pagePath = (routeSuffix ? `/${routeSuffix}` : "/") as `/${string}`;
+---
+
+<header class="portal-header site-header" data-locale={locale}>
+  <a class="portal-brand" href={`/${locale}/`} aria-label={locale === "ar" ? "فودكوم للتوظيف، الصفحة الرئيسية" : `${copy.title}, home`}>
+    <img src="/images/brand/foodcom-lockup.webp" width="432" height="159" alt="Foodcom" fetchpriority="high" />
+    <span class="portal-brand__divider" aria-hidden="true"></span>
+    <span class="portal-brand__name">{copy.identity}</span>
+  </a>
+  <div class="portal-header__actions">
+    <LanguageSwitcher {locale} {pagePath} idSuffix="-careers-portal" availableLocales={portalLocales} />
+<a class="portal-login" href={`/${locale}/login/`} data-candidate-login>{copy.login}</a>
+<a class="portal-login" href={`/${locale}/my-application/`} data-candidate-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص بي" : "My Application"}</a>
+<span class="portal-user" data-candidate-user hidden dir="ltr"></span>
+<button class="portal-login portal-logout" type="button" data-candidate-logout hidden>{authCopy[locale].logout}</button>
+<span class="portal-header-status" data-candidate-status role="status" aria-live="polite" hidden></span>
+  </div>
+</header>
+
+<script>
+  import { CandidateApiError, getCandidateSession, logoutCandidate } from "../auth-client.ts";
+  import { getSubmittedApplication } from "../application-tracking-client.ts";
+  import { authCopy } from "../auth-copy.ts";
+  import type { Locale } from "../../config/locales.ts";
+
+  for (const header of document.querySelectorAll<HTMLElement>(".portal-header")) {
+    const locale = (header.dataset.locale ?? document.documentElement.lang ?? "ar") as Locale;
+    const login = header.querySelector<HTMLAnchorElement>("[data-candidate-login]");
+    const identity = header.querySelector<HTMLElement>("[data-candidate-user]");
+    const myApplication = header.querySelector<HTMLAnchorElement>("[data-candidate-my-application]");
+    const logout = header.querySelector<HTMLButtonElement>("[data-candidate-logout]");
+    const status = header.querySelector<HTMLElement>("[data-candidate-status]");
+    const language = header.querySelector<HTMLDetailsElement>(".site-language");
+    function display(session: { email: string } | null) {
+      if (login) login.hidden = !!session;
+      if (identity) {
+        identity.hidden = !session;
+        identity.textContent = session?.email ?? "";
+      }
+      if (logout) logout.hidden = !session;
+      if (!session && myApplication) myApplication.hidden = true;
+    }
+    getCandidateSession().then(async (session) => {
+      display(session);
+      if (!session || !myApplication) return;
+      try { await getSubmittedApplication(); myApplication.hidden = false; }
+      catch (error) {
+        if (!(error instanceof CandidateApiError && error.status === 404) && status) {
+          status.textContent = authCopy[locale].sessionUnavailable;
+          status.hidden = false;
+        }
+      }
+    }).catch(() => display(null));
+    window.addEventListener("foodcom:candidate-session-change", (event) => {
+      display((event as CustomEvent<{ email: string } | null>).detail ?? null);
+    });
+    language?.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !language.open) return;
+      event.preventDefault();
+      language.querySelector("summary")?.focus();
+      language.open = false;
+    });
+    logout?.addEventListener("click", async () => {
+      logout.disabled = true;
+      try {
+        await logoutCandidate();
+        window.location.assign(`/${locale}/`);
+      } catch {
+        logout.disabled = false;
+        if (status) { status.textContent = authCopy[locale].sessionUnavailable; status.hidden = false; }
+      }
+    });
+  }
+</script>

@@ -10,11 +10,14 @@
   },
   "scripts": {
     "dev": "astro dev --host 127.0.0.1 --port 4321",
+    "dev:careers-portal": "node scripts/dev-careers-portal.mjs",
     "check": "astro check",
     "typecheck": "astro sync && tsc --noEmit",
     "build": "astro build",
     "build:baseline": "node scripts/build-site.mjs baseline",
     "build:cms": "node scripts/build-site.mjs cms",
+    "build:careers-portal": "node scripts/build-site.mjs baseline --site careers-portal",
+    "build:careers-portal:cms": "node scripts/build-site.mjs cms --site careers-portal",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "test:server": "node --test server/index.test.mjs",
     "preview": "astro preview --host 127.0.0.1 --port 4321"

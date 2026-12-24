@@ -1,10 +1,9 @@
 ---
 import type { Locale } from "../../config/locales.ts";
 import { careerHero } from "../../config/careers.ts";
+import { careersPortalUrl } from "../../config/careers-portal.ts";
 import { careersCopy } from "../../i18n/careers.ts";
 import Header from "../layout/Header.astro";
-import JobOpenings from "./JobOpenings.astro";
-import ApplicationForm from "./ApplicationForm.astro";
 import "../../styles/careers.css";
 import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../content/cms-build.ts";
 
@@ -12,10 +11,23 @@ interface Props { locale: Locale }
 const { locale } = Astro.props;
 const cms = cmsSection<any>("careers.editorial", locale);
 const hero = cmsSection<any>("careers.hero", locale);
-const text = cms ? { ...careersCopy[locale], hero: cmsText(cms.hero_heading, locale), intro: cmsText(cms.hero_intro, locale), life: cmsText(cms.workplace_heading, locale), lifeFirst: cmsText(cms.workplace_paragraphs[0], locale), lifeSecond: cmsText(cms.workplace_paragraphs[1] ?? cms.workplace_paragraphs[0], locale), openings: cmsText(cms.openings_heading, locale), openingsIntro: cmsText(cms.openings_intro, locale), application: cmsText(cms.application_heading, locale), applicationIntro: cmsText(cms.application_intro, locale) } : careersCopy[locale];
+const copy = careersCopy[locale];
+const text = cms ? {
+  hero: cmsText(cms.hero_heading, locale), intro: cmsText(cms.hero_intro, locale),
+  life: cmsText(cms.workplace_heading, locale), lifeFirst: cmsText(cms.workplace_paragraphs[0], locale),
+  lifeSecond: cmsText(cms.workplace_paragraphs[1] ?? cms.workplace_paragraphs[0], locale),
+  portalHeroCta: cmsText(cms.portal_hero_cta_label, locale) || copy.portalHeroCta,
+  portalCtaHeading: cmsText(cms.portal_cta_heading, locale) || copy.portalCtaHeading,
+  portalCtaDescription: cmsText(cms.portal_cta_description, locale) || copy.portalCtaDescription,
+  portalCtaButton: cmsText(cms.portal_cta_button_label, locale) || copy.portalCtaButton,
+} : {
+  hero: copy.hero, intro: copy.intro, life: copy.life, lifeFirst: copy.lifeFirst, lifeSecond: copy.lifeSecond,
+  portalHeroCta: copy.portalHeroCta, portalCtaHeading: copy.portalCtaHeading,
+  portalCtaDescription: copy.portalCtaDescription, portalCtaButton: copy.portalCtaButton,
+};
 ---
 
-<main id="main-content" class="careers" tabindex="-1">
+<main id="main-content" class="careers careers--footer-divider" tabindex="-1">
   <div class="careers-hero-overlay" data-header-logo-lift="dark-photo">
     <Header {locale} pagePath="/careers/" variant="original" />
     <section class="careers-hero" id="home-main-start" tabindex="-1" aria-labelledby="careers-title" data-home-hero>
@@ -26,6 +38,7 @@ const text = cms ? { ...careersCopy[locale], hero: cmsText(cms.hero_heading, loc
       <div class="careers-wrap careers-hero__content">
         <h1 id="careers-title">{text.hero}</h1>
         <p>{text.intro}</p>
+        <a class="careers-portal-link careers-portal-link--hero" href={careersPortalUrl(locale)}>{text.portalHeroCta}</a>
       </div>
     </section>
   </div>
@@ -40,15 +53,11 @@ const text = cms ? { ...careersCopy[locale], hero: cmsText(cms.hero_heading, loc
     </div>
   </section>
 
-  <JobOpenings {text} />
-
-  <section class="careers-band" id="career-application" aria-labelledby="application-title">
-    <div class="careers-wrap careers-editorial">
-      <div class="careers-prose">
-        <h2 id="application-title">{text.application}</h2>
-        <p>{text.applicationIntro}</p>
-      </div>
-      <ApplicationForm {locale} {text} />
+  <section class="careers-portal-cta" aria-labelledby="careers-portal-title">
+    <div class="careers-wrap careers-portal-cta__content">
+      <h2 id="careers-portal-title">{text.portalCtaHeading}</h2>
+      <p>{text.portalCtaDescription}</p>
+      <a class="careers-portal-link" href={careersPortalUrl(locale)}>{text.portalCtaButton}</a>
     </div>
   </section>
 </main>

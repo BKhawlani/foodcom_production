@@ -126,6 +126,10 @@ export const CMS_SECTION_EDITORS: Record<string, CmsSectionEditorSchema> = {
       localized('openings_intro', 'cmsFieldOpeningsIntro', ['openings_intro'], 'textarea'),
       localized('application_heading', 'cmsFieldApplicationHeading', ['application_heading']),
       localized('application_intro', 'cmsFieldApplicationIntro', ['application_intro'], 'textarea'),
+      localized('portal_hero_cta_label', 'cmsFieldCareersPortalHeroCta', ['portal_hero_cta_label']),
+      localized('portal_cta_heading', 'cmsFieldCareersPortalCtaHeading', ['portal_cta_heading']),
+      localized('portal_cta_description', 'cmsFieldCareersPortalCtaDescription', ['portal_cta_description'], 'textarea'),
+      localized('portal_cta_button_label', 'cmsFieldCareersPortalCtaButton', ['portal_cta_button_label']),
     ],
     collections: [collection('workplace_paragraphs', 'cmsWorkplaceParagraphs', 'workplace_paragraphs', [
       localized('text', 'cmsFieldText', [], 'textarea', 12_000, { patchUnsupported: true }),

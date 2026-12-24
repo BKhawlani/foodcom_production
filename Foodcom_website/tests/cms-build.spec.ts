@@ -28,15 +28,20 @@ test("CMS build renders all locales and all managed sections without runtime CMS
   expect(errors).toEqual([]);
 });
 
-test("localized Careers and Contact pages keep forms, SEO, and CMS media", async ({ page }) => {
+test("localized Careers portal gateway and Contact page keep SEO and CMS media", async ({ page }) => {
   const errors: string[] = [];
+  const recruitmentRequests: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => { if (/\/api\/(careers|jobs)(\/|\?|$)/i.test(request.url())) recruitmentRequests.push(request.url()); });
   for (const locale of locales) {
     await page.goto(`/${locale}/careers/`);
     await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", new RegExp(`/${locale}/careers/$`));
-    await expect(page.locator("[data-job-openings] [data-jobs-status]")).toBeVisible();
-    await expect(page.locator("#career-application form")).toBeVisible();
-    await expect(page.locator("[data-careers-challenge]")).toBeAttached();
+    await expect(page.locator(".careers-hero h1")).toBeVisible();
+    await expect(page.locator("#life-title")).toBeVisible();
+    await expect(page.locator(".careers-portal-link")).toHaveCount(2);
+    await expect(page.locator(".careers-portal-link").first()).toHaveAttribute("href", new RegExp(`/${locale}/$`));
+    await expect(page.locator(".careers-portal-link").last()).toHaveAttribute("href", new RegExp(`/${locale}/$`));
+    await expect(page.locator("[data-job-openings], [data-careers-form], #career-application, .careers-job-dialog")).toHaveCount(0);
     await expect(page.locator(".careers-hero img")).toHaveJSProperty("complete", true);
     await page.goto(`/${locale}/contact/`);
     await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", new RegExp(`/${locale}/contact/$`));
@@ -44,7 +49,24 @@ test("localized Careers and Contact pages keep forms, SEO, and CMS media", async
     await expect(page.locator("[data-contact-challenge]")).toBeAttached();
     await expect(page.locator(".contact .careers-hero img")).toHaveJSProperty("complete", true);
   }
+  expect(recruitmentRequests).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("Careers hero and final portal invitation fit Arabic and English desktop and mobile", async ({ page }, testInfo) => {
+  for (const locale of ["ar", "en"] as const) {
+    for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: "mobile", width: 390, height: 844 }]) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto(`/${locale}/careers/`);
+      await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+      await expect(page.locator(".careers-hero .careers-portal-link")).toBeVisible();
+      await expect(page.locator(".careers-portal-cta .careers-portal-link")).toBeVisible();
+      await expect(page.locator(".careers-portal-cta h2")).toBeVisible();
+      await expect(page.locator(".careers-hero img")).toHaveJSProperty("complete", true);
+      const shotName = `careers-${locale}-${viewport.name}.png`;
+      await page.screenshot({ path: testInfo.outputPath(shotName), fullPage: true });
+    }
+  }
 });
 
 test("hero carousel and responsive navigation remain interactive", async ({ page }) => {

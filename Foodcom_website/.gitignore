@@ -5,7 +5,9 @@ docs/
 # Build output
 dist/
 .astro/
+.astro-careers-portal/
 /phase5-*/
+/portal-cms-export/
 
 # Cache
 .cache/

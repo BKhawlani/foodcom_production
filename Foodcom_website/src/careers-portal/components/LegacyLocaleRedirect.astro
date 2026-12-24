@@ -1,0 +1,12 @@
+---
+interface Props { destination: string }
+const { destination } = Astro.props;
+---
+<main class="portal-auth-main">
+  <section class="portal-auth-card" aria-live="polite">
+    <h1>English</h1>
+    <p>Redirecting to the English Careers Portal…</p>
+    <a href={destination}>Continue to English</a>
+  </section>
+</main>
+<meta http-equiv="refresh" content={`0;url=${destination}`} />

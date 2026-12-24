@@ -1,6 +1,6 @@
 ---
 import { Check, Globe } from "@lucide/astro";
-import type { Locale } from "../../config/locales.ts";
+import { locales, type Locale } from "../../config/locales.ts";
 import { aboutAnchors } from "../../config/navigation.ts";
 import { localeLinks } from "../../i18n/routes.ts";
 import { translate } from "../../i18n/translations.ts";
@@ -9,9 +9,10 @@ interface Props {
   locale: Locale;
   pagePath: `/${string}`;
   idSuffix?: string;
+  availableLocales?: readonly Locale[];
 }
 
-const { locale, pagePath, idSuffix = "" } = Astro.props;
+const { locale, pagePath, idSuffix = "", availableLocales = locales } = Astro.props;
 const label = translate(locale, "languageNavigationLabel");
 const panelId = `site-language-panel${idSuffix}`;
 ---
@@ -21,7 +22,7 @@ const panelId = `site-language-panel${idSuffix}`;
     <Globe size={23} stroke-width={1.65} aria-hidden="true" />
   </summary>
   <ul class="site-language__panel" id={panelId}>
-    {localeLinks(pagePath).map(({ locale: language, href, label: name, direction }) => (
+    {localeLinks(pagePath).filter(({ locale: language }) => availableLocales.includes(language)).map(({ locale: language, href, label: name, direction }) => (
       <li>
         <a href={href} hreflang={language} data-about-anchor={pagePath === "/" ? aboutAnchors[language] : undefined} aria-current={language === locale ? "page" : undefined}>
           <bdi lang={language} dir={direction} translate="no">{name}</bdi>

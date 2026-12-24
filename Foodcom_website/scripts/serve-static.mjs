@@ -14,14 +14,17 @@ if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error(`Stati
 const port = Number(process.argv[3] ?? process.env.PORT ?? 4338);
 const backendValue = process.argv[4] ?? process.env.BACKEND_ORIGIN;
 const proxyEnabled = backendValue !== undefined;
+const candidatePortal = process.env.FOODCOM_SITE_TARGET === "careers-portal";
 const backend = proxyEnabled ? backendOrigin(backendValue, true) : null;
 const mime = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".pdf": "application/pdf" };
 createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
-    if (proxyEnabled && isPublicApi(url.pathname)) {
+    if (proxyEnabled && isPublicApi(url.pathname, candidatePortal)) {
       const headers = new Headers();
-      for (const name of ["Origin", "Content-Type", "Content-Length", "Sec-Fetch-Site", "X-Careers-Permit"]) {
+      const candidateAuth = url.pathname.startsWith("/api/candidate/");
+      for (const name of ["Origin", "Content-Type", "Content-Length", "Sec-Fetch-Site", "X-Careers-Permit",
+        ...(candidateAuth ? ["Cookie", "X-CSRF-Token"] : [])]) {
         const value = request.headers[name.toLowerCase()];
         if (value) headers.set(name, value);
       }
@@ -30,8 +33,10 @@ createServer(async (request, response) => {
         headers,
         ...(request.method === "POST" ? { body: Readable.toWeb(request), duplex: "half" } : {}),
       });
-      const result = await proxyPublicApi(input, backend, true);
-      const responseHeaders = Object.fromEntries(result.headers.entries());
+      const result = await proxyPublicApi(input, backend, true, candidatePortal);
+      const responseHeaders = Object.fromEntries([...result.headers.entries()].filter(([name]) => name.toLowerCase() !== "set-cookie"));
+      const setCookies = typeof result.headers.getSetCookie === "function" ? result.headers.getSetCookie() : [];
+      if (setCookies.length) responseHeaders["set-cookie"] = setCookies;
       response.writeHead(result.status, responseHeaders);
       if (result.body) await pipeline(Readable.fromWeb(result.body), response);
       else response.end();

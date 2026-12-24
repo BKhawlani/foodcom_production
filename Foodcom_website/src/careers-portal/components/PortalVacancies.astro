@@ -1,0 +1,224 @@
+---
+import type { Locale } from "../../config/locales.ts";
+import type { CareersCopy } from "../../i18n/careers.ts";
+import { portalCopy } from "../i18n.ts";
+
+interface Props { locale: Locale; text: CareersCopy }
+const { locale, text } = Astro.props;
+const copy = portalCopy[locale];
+---
+
+<section class="portal-section portal-vacancies" aria-labelledby="portal-vacancies-title" data-portal-vacancies data-locale={locale}>
+  <div class="portal-section__heading">
+    <h2 id="portal-vacancies-title">{text.openings}</h2>
+    <p>{text.openingsIntro}</p>
+  </div>
+  <p class="portal-job-status" role="status" aria-live="polite" data-job-status>{text.jobsLoading}</p>
+  <div class="portal-job-error" role="alert" data-job-error hidden>
+    <p>{text.jobsUnavailable}</p>
+    <button type="button" class="portal-action portal-action--outline" data-job-retry>{copy.retry}</button>
+  </div>
+  <p class="portal-job-empty" data-job-empty hidden>{text.empty}</p>
+  <ul class="portal-job-list" role="list" data-job-list hidden></ul>
+
+  <dialog class="portal-dialog portal-job-dialog" id="portal-job-details" aria-labelledby="portal-job-title" data-job-dialog>
+    <div class="portal-dialog__heading">
+      <h2 id="portal-job-title" data-job-dialog-title dir="auto"></h2>
+      <button type="button" class="portal-dialog__close" data-job-close aria-label={copy.closeDetails} autofocus>×</button>
+    </div>
+    <dl class="portal-job-facts">
+      <div data-job-fact="location"><dt>{text.location}</dt><dd data-job-value="location" dir="auto"></dd></div>
+      <div data-job-fact="department"><dt>{text.department}</dt><dd data-job-value="department" dir="auto"></dd></div>
+      <div data-job-fact="employmentType"><dt>{text.employment}</dt><dd data-job-value="employmentType" dir="auto"></dd></div>
+    </dl>
+    <p class="portal-job-description" data-job-value="description" dir="auto"></p>
+    <div class="portal-dialog__actions">
+      <button type="button" class="portal-action" data-job-apply>{copy.apply}</button>
+      <a class="portal-action" href={`/${locale}/my-application/`} data-job-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص بي" : "My Application"}</a>
+    </div>
+  </dialog>
+
+</section>
+
+<script>
+  import { listOpenJobs } from "../../services/recruitment.ts";
+  import { candidateEntryPath, createApplicationIntent, saveApplicationIntent } from "../../services/application-intent.ts";
+  import { CandidateApiError, getCandidateSession } from "../auth-client.ts";
+  import { getSubmittedApplication } from "../application-tracking-client.ts";
+  import { portalCopy } from "../i18n.ts";
+  import { careersCopy } from "../../i18n/careers.ts";
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-portal-vacancies]")) {
+    const locale = root.dataset.locale as keyof typeof portalCopy;
+    const messages = portalCopy[locale];
+    const copy = careersCopy[locale];
+    const list = root.querySelector<HTMLUListElement>("[data-job-list]")!;
+    const status = root.querySelector<HTMLElement>("[data-job-status]")!;
+    const empty = root.querySelector<HTMLElement>("[data-job-empty]")!;
+    const error = root.querySelector<HTMLElement>("[data-job-error]")!;
+    const retry = root.querySelector<HTMLButtonElement>("[data-job-retry]")!;
+    const details = root.querySelector<HTMLDialogElement>("[data-job-dialog]")!;
+    const detailsTitle = root.querySelector<HTMLElement>("[data-job-dialog-title]")!;
+    const applyButton = root.querySelector<HTMLButtonElement>("[data-job-apply]")!;
+    const myApplication = root.querySelector<HTMLAnchorElement>("[data-job-my-application]")!;
+    const generalButton = root.closest("main")?.querySelector<HTMLButtonElement>("[data-general-application]");
+    let jobs: Awaited<ReturnType<typeof listOpenJobs>> = [];
+    let selectedJobId = "";
+    let loading = false;
+    let submittedCandidate = false;
+
+    function filteredJobs() {
+      return jobs;
+    }
+
+    function renderJobs() {
+      const visible = filteredJobs();
+      list.replaceChildren();
+      for (const job of visible) {
+        const item = document.createElement("li");
+        item.className = "portal-job-card";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "portal-job-card__button";
+        button.setAttribute("aria-haspopup", "dialog");
+        button.setAttribute("aria-controls", "portal-job-details");
+        button.dataset.jobId = job.id;
+        button.dataset.jobTitle = job.title;
+        button.dataset.department = job.department ?? "";
+        button.dataset.location = job.location ?? "";
+        button.dataset.employmentType = job.employmentType ?? "";
+        button.dataset.description = job.description ?? "";
+        const title = document.createElement("span");
+        title.className = "portal-job-card__title";
+        title.dataset.jobTitle = "";
+        title.dir = "auto";
+        title.textContent = job.title;
+        const locationLabel = document.createElement("span");
+        locationLabel.className = "portal-job-card__location";
+        locationLabel.dataset.jobLocation = "";
+        locationLabel.dir = "auto";
+        locationLabel.textContent = job.location ?? "";
+        locationLabel.hidden = !job.location;
+        const detailsLabel = document.createElement("span");
+        detailsLabel.className = "portal-job-card__details";
+        detailsLabel.append(document.createTextNode(messages.viewDetails));
+        const arrow = document.createElement("span");
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "›";
+        detailsLabel.append(arrow);
+        button.append(title, locationLabel, detailsLabel);
+        item.append(button);
+        list.append(item);
+      }
+      list.hidden = visible.length === 0;
+    }
+
+    function closeDialog(dialog: HTMLDialogElement) {
+      if (dialog.open) dialog.close();
+    }
+
+    async function continueIntent(type: "job" | "general", jobId?: unknown) {
+      try {
+        const session = await getCandidateSession();
+        if (submittedCandidate) { window.location.assign(`/${locale}/my-application/`); return; }
+        if (session) {
+          try {
+            await getSubmittedApplication();
+            submittedCandidate = true;
+            applyButton.hidden = true; myApplication.hidden = false;
+            if (generalButton) generalButton.hidden = true;
+            window.location.assign(`/${locale}/my-application/`);
+            return;
+          } catch (error) { if (!(error instanceof CandidateApiError && error.status === 404)) throw error; }
+        }
+        const intent = createApplicationIntent(type, locale, jobId);
+        const saved = intent ? saveApplicationIntent(intent) : false;
+        if (!intent || !saved) {
+          status.textContent = type === "job" ? messages.entryNotSaved : messages.sessionUnavailable;
+          status.hidden = false;
+          return;
+        }
+        window.location.assign(session ? `/${intent.locale}/apply/` : candidateEntryPath(intent.locale));
+      } catch {
+        status.textContent = messages.sessionUnavailable;
+        status.hidden = false;
+      }
+    }
+
+    root.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      const card = target.closest<HTMLButtonElement>(".portal-job-card__button");
+      if (card) {
+        selectedJobId = card.dataset.jobId ?? "";
+        detailsTitle.textContent = card.dataset.jobTitle ?? "";
+        for (const key of ["location", "department", "employmentType", "description"] as const) {
+          const value = card.dataset[key] ?? "";
+          const element = details.querySelector<HTMLElement>(`[data-job-value="${key}"]`)!;
+          element.textContent = value;
+          const fact = element.closest<HTMLElement>("[data-job-fact]");
+          if (fact) fact.hidden = !value;
+          else element.hidden = !value;
+        }
+        details.showModal();
+        return;
+      }
+      if (target.closest("[data-job-close]")) closeDialog(details);
+      if (target.closest("[data-job-apply]")) {
+        closeDialog(details);
+        void continueIntent("job", selectedJobId);
+      }
+    });
+
+    details.addEventListener("click", (event) => { if (event.target === details) closeDialog(details); });
+    generalButton?.addEventListener("click", () => {
+      void continueIntent("general");
+    });
+    myApplication.addEventListener("click", () => window.location.assign(`/${locale}/my-application/`));
+
+    async function loadJobs() {
+      if (loading) return;
+      loading = true;
+      status.hidden = false;
+      status.textContent = copy.jobsLoading;
+      error.hidden = true;
+      empty.hidden = true;
+      list.hidden = true;
+      retry.disabled = true;
+      try {
+        jobs = await listOpenJobs();
+        status.hidden = true;
+        empty.hidden = jobs.length !== 0;
+        renderJobs();
+      } catch {
+        status.hidden = true;
+        error.hidden = false;
+      } finally {
+        loading = false;
+        retry.disabled = false;
+      }
+    }
+
+    retry.addEventListener("click", () => { void loadJobs(); });
+    void getCandidateSession().then(async (session) => {
+      if (!session) return;
+      try {
+        await getSubmittedApplication();
+        submittedCandidate = true;
+        applyButton.hidden = true; myApplication.hidden = false;
+        if (generalButton) {
+          const replacement = document.createElement("a"); replacement.className = "portal-action";
+          replacement.href = `/${locale}/my-application/`;
+          replacement.textContent = locale === "ar" ? "طلب التوظيف الخاص بي" : "My Application";
+          generalButton.replaceWith(replacement);
+        }
+          } catch (error) {
+            if (!(error instanceof CandidateApiError && error.status === 404)) {
+              status.textContent = messages.sessionUnavailable;
+              status.hidden = false;
+            }
+          }
+    }).catch(() => undefined);
+    void loadJobs();
+  }
+</script>

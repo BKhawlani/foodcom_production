@@ -1,0 +1,41 @@
+---
+import { type Locale } from "../../config/locales.ts";
+import { portalLocales } from "../i18n.ts";
+import { portalCopy } from "../i18n.ts";
+import "../../styles/tokens.css";
+import "../../styles/fonts.css";
+import "../../styles/global.css";
+import "../../styles/careers.css";
+import "../../styles/header.css";
+import "../styles/portal.css";
+
+interface Props { locale: Locale; title?: string; description?: string }
+const { locale, title, description } = Astro.props;
+const copy = portalCopy[locale];
+const pageTitle = title ?? copy.title;
+const pageDescription = description ?? copy.description;
+const direction = locale === "ar" ? "rtl" : "ltr";
+const routeSuffix = Astro.url.pathname.replace(/^\/(?:ar|en|tr|id)(?:\/|$)/, "").replace(/^\/+/, "");
+const localizedPath = (language: Locale) => `/${language}/${routeSuffix}`;
+const canonical = new URL(localizedPath(locale), Astro.site).href;
+const alternates = portalLocales.map((language) => ({ language, href: new URL(localizedPath(language), Astro.site).href }));
+---
+
+<!doctype html>
+<html lang={locale} dir={direction}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="/images/favicon.ico" sizes="any" />
+    <meta name="description" content={pageDescription} />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href={canonical} />
+    {alternates.map(({ language, href }) => <link rel="alternate" hreflang={language} href={href} />)}
+    <link rel="alternate" hreflang="x-default" href={new URL("/ar/", Astro.site)} />
+    <title>{pageTitle}</title>
+  </head>
+  <body class="careers-portal-body">
+    <a class="portal-skip-link" href="#portal-main">{locale === "ar" ? "انتقل إلى المحتوى الرئيسي" : locale === "tr" ? "Ana içeriğe geç" : locale === "id" ? "Lewati ke konten utama" : "Skip to main content"}</a>
+    <slot />
+  </body>
+</html>

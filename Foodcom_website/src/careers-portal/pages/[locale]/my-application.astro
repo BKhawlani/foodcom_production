@@ -1,0 +1,12 @@
+---
+import { portalLocales } from "../../i18n.ts";
+import type { Locale } from "../../../config/locales.ts";
+import MyApplication from "../../components/MyApplication.astro";
+
+export function getStaticPaths() {
+  return portalLocales.map((locale) => ({ params: { locale } }));
+}
+
+const locale = Astro.params.locale as Locale;
+---
+<MyApplication {locale} />

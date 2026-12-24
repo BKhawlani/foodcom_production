@@ -1,0 +1,73 @@
+---
+import { type Locale } from "../../../config/locales.ts";
+import { careersCopy } from "../../../i18n/careers.ts";
+import { cmsSection, cmsText, cmsImageUrl, cmsSrcset, cmsMediaQuery } from "../../../content/cms-build.ts";
+import PortalLayout from "../../layouts/PortalLayout.astro";
+import PortalHeader from "../../components/PortalHeader.astro";
+import PortalVacancies from "../../components/PortalVacancies.astro";
+import PortalFooter from "../../components/PortalFooter.astro";
+import { portalCopy, portalLocales } from "../../i18n.ts";
+import LegacyLocaleRedirect from "../../components/LegacyLocaleRedirect.astro";
+
+export function getStaticPaths() {
+  return [
+    ...portalLocales.map((locale) => ({ params: { locale }, props: { locale } })),
+    ...(["tr", "id"] as const).map((locale) => ({ params: { locale }, props: { locale: "en" as const, redirectTo: "/en/" } })),
+  ];
+}
+
+interface Props { locale: Locale; redirectTo?: string }
+const { locale, redirectTo } = Astro.props;
+const base = careersCopy[locale];
+const portal = portalCopy[locale];
+const editorial = cmsSection<any>("careers.editorial", locale);
+const hero = cmsSection<any>("careers.hero", locale);
+const text = editorial ? {
+  ...base,
+  hero: cmsText(editorial.hero_heading, locale) || base.hero,
+  intro: cmsText(editorial.hero_intro, locale) || base.intro,
+  openings: cmsText(editorial.openings_heading, locale) || base.openings,
+  openingsIntro: cmsText(editorial.openings_intro, locale) || base.openingsIntro,
+  application: cmsText(editorial.application_heading, locale) || base.application,
+  applicationIntro: cmsText(editorial.application_intro, locale) || base.applicationIntro,
+} : base;
+const desktop = hero?.desktop;
+const mobile = hero?.mobile;
+---
+
+<PortalLayout {locale} title={portal.title} description={editorial ? cmsText(editorial.seo_description, locale) || portal.description : portal.description}>
+  {redirectTo ? <LegacyLocaleRedirect destination={redirectTo} /> : <>
+  <main id="portal-main" class="careers-portal" tabindex="-1">
+    <PortalHeader {locale} />
+    <section class="portal-hero" aria-labelledby="portal-hero-title">
+      <picture class="portal-hero__image">
+        {mobile && <source media={cmsMediaQuery(hero?.mobile_breakpoint, "(max-width: 47.99rem)")} srcset={cmsSrcset(mobile) ?? cmsImageUrl(mobile)} sizes={mobile.sizes ?? undefined} />}
+        <img src={desktop ? cmsImageUrl(desktop) : "/images/careers/careers-hero-desktop-1672.webp"}
+          srcset={desktop ? cmsSrcset(desktop) ?? undefined : "/images/careers/careers-hero-desktop-1200.webp 1200w, /images/careers/careers-hero-desktop-1672.webp 1672w"}
+          sizes={desktop?.sizes ?? "100vw"} width={desktop?.width ?? 1672} height={desktop?.height ?? 941}
+          alt={hero ? cmsText(hero.alt, locale) : ""} fetchpriority="high" />
+      </picture>
+      <div class="portal-wrap portal-hero__content">
+        <p class="portal-hero__identity">{portal.identity}</p>
+        <h1 id="portal-hero-title">{text.hero}</h1>
+        <p class="portal-hero__intro">{text.intro}</p>
+      </div>
+    </section>
+
+    <section class="portal-wrap portal-vacancy-wrap">
+      <PortalVacancies {locale} {text} />
+    </section>
+
+    <section class="portal-general" aria-labelledby="portal-general-title">
+      <div class="portal-wrap portal-general__content">
+        <div>
+          <h2 id="portal-general-title">{text.application}</h2>
+          <p>{text.applicationIntro}</p>
+        </div>
+        <button type="button" class="portal-action" data-general-application>{text.general}</button>
+      </div>
+    </section>
+    <PortalFooter {locale} />
+  </main>
+  </>}
+</PortalLayout>

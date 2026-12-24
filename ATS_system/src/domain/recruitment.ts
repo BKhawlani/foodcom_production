@@ -30,7 +30,13 @@ export interface Application {
   resumeId: ResumeId
   preferredField: string | null
   submittedAt: string
-  status?: 'received' | 'underReview' | 'closed'
+  status?: 'received' | 'underReview' | 'closed' | 'interviewRequested' | 'interviewScheduled' | 'accepted' | 'notSelected'
+  dynamicResponse?: {
+    reference: string; formVersion: number; submittedAt: string | null; answers: Record<string, unknown>;
+    configuration: { title?: Record<string, string>; sections?: Array<Record<string, unknown>> };
+    documents: Array<{ id: string; fieldId: string; fieldKey: string; filename: string; mediaType: string;
+      size: number; uploadedAt: string | null; downloadUrl: string | null }>
+  } | null
 }
 
 export interface WorkExperience {

@@ -5,7 +5,9 @@ import type { CandidateDetail, CandidateIdentity, ResumeMetadata, TaskDetail } f
 import type { MessageKey } from '../../shared/i18n'
 
 export const applicationStatusLabels = {
-  received: 'applicationReceived', underReview: 'applicationReview', closed: 'applicationClosed',
+  received: 'applicationReceived', underReview: 'applicationReview', closed: 'applicationReview',
+  interviewRequested: 'workflowInterviewRequested', interviewScheduled: 'workflowInterviewScheduled',
+  accepted: 'workflowAccepted', notSelected: 'workflowNotSelected',
 } satisfies Record<NonNullable<Application['status']>, MessageKey>
 
 export function buildProfile(snapshot: DashboardSnapshot, candidateId: string, applicationId: string | null) {
@@ -15,12 +17,26 @@ export function buildProfile(snapshot: DashboardSnapshot, candidateId: string, a
     .filter(({ application }) => application.candidateId === candidateId && Date.parse(application.submittedAt) <= Date.parse(snapshot.asOf))
     .toSorted((left, right) => compareApplications(left.application, right.application))
   const latest = applications[0] ?? null
-  const selected = applications.find(({ application }) => application.id === applicationId) ?? latest
+  const selected = applicationId
+    ? applications.find(({ application }) => application.id === applicationId) ?? null
+    : applications.length === 1 ? applications[0] ?? null : null
   const resume = selected && selected.resume.id === selected.application.resumeId ? selected.resume : null
   const task = resume ? snapshot.tasks
     .filter((item) => item.resumeId === resume.id)
     .sort((left, right) => Date.parse(right.queuedAt) - Date.parse(left.queuedAt) || left.id.localeCompare(right.id))[0] ?? null : null
   return { candidate: record.candidate, applications, latest, selected, resume, task }
+}
+
+export function displayCountryName(value: string | null | undefined, language: 'ar' | 'en') {
+  const text = value?.trim()
+  if (!text) return null
+  if (!/^[A-Z]{2,3}$/u.test(text)) return text
+  try {
+    if (new Intl.DisplayNames(['en'], { type: 'region' }).of(text) === 'Unknown Region') return text
+    return new Intl.DisplayNames([language === 'ar' ? 'ar' : 'en'], { type: 'region' }).of(text) ?? text
+  } catch {
+    return text
+  }
 }
 
 type ProfileApplication = Omit<Application, 'resumeId' | 'submittedAt'> & { resumeId: ResumeId | null; submittedAt: string | null }

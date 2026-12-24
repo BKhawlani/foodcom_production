@@ -66,6 +66,7 @@ node_modules/
 .npm-cache/
 .cache/
 .astro/
+.astro-careers-portal/
 .vite/
 .wrangler/
 dist/

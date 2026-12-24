@@ -1,7 +1,7 @@
 import type { CandidateRecord, DashboardSnapshot } from '../../data/dashboard-repository'
 import { compareApplications } from '../../data/dashboard-repository'
 import { fieldGroup } from '../../domain/recruitment'
-import type { Candidate, CandidateId, Education, Resume } from '../../domain/recruitment'
+import type { Application, Candidate, CandidateId, Education, Resume } from '../../domain/recruitment'
 import { ar, en } from '../../shared/i18n/messages'
 import { fieldLabels } from '../../shared/i18n/recruitment-labels'
 import { dayInMs, reportingDay } from '../../shared/reporting-date'
@@ -22,6 +22,7 @@ export interface CandidateRow {
   candidate: Omit<Candidate, 'submitted'> & { submitted: Omit<Candidate['submitted'], 'email'> & { email: string | null } }
   resume: (Pick<Resume, 'language'> & { status: Resume['status'] | null }) | null
   applicationId: string | null
+  applicationStatus: Application['status'] | null
   appliedAt: string | null
   appliedDay: number | null
   applicationCount: number | null
@@ -57,6 +58,7 @@ export function buildCandidateRows(snapshot: DashboardSnapshot): Array<Candidate
     const education = highestEducation(extracted?.education)
     return {
       candidate, resume, applicationId: application?.id ?? null,
+      applicationStatus: application?.status ?? null,
       appliedAt: application?.submittedAt ?? null,
       appliedDay: application ? reportingDay(application.submittedAt) : null,
       applicationCount: applications.size,

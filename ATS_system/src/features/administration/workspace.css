@@ -54,6 +54,10 @@
   font-size: .8125rem;
 }
 .admin-error { color: var(--danger, #9b2626); }
+.admin-status-current { margin: 0; color: var(--text, #1b302c); }
+.admin-action-group { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.admin-action-group .button { display: inline-flex; align-items: center; gap: .45rem; }
+.admin-action-group .button[aria-pressed="true"] { border-color: var(--primary, #36655a); color: var(--surface, #fff); background: var(--primary, #36655a); }
 .admin-form, .admin-loading, .admin-section { display: grid; gap: 1rem; min-inline-size: 0; }
 .admin-form fieldset { border: 1px solid var(--border, #dce4e2); border-radius: .5rem; padding: .875rem; min-inline-size: 0; }
 .admin-choices { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
@@ -62,12 +66,32 @@
 .admin-loading { padding: 1rem; }
 .admin-form textarea { width: 100%; resize: vertical; min-block-size: 6rem; padding: .5rem; border-radius: .5rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border, #dce4e2); }
 .admin-form textarea:focus-visible { outline: 2px solid var(--primary, #36655a); }
+.application-workflow-form { gap: .875rem; }
+.application-workflow-form > section { display: grid; gap: .625rem; padding-block-end: .875rem; border-block-end: 1px solid var(--border, #dce4e2); }
+.application-workflow-form h3 { margin: 0; font-size: var(--text-section, 1rem); }
+.application-workflow-current .admin-status-current { padding: .7rem .85rem; border-radius: .5rem; background: var(--surface-secondary, #f4f6f5); }
+.application-workflow-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+.application-workflow-choice { display: flex; align-items: center; gap: .65rem; min-block-size: 3rem; padding: .7rem .8rem; border: 1px solid var(--border, #dce4e2); border-radius: .55rem; color: var(--text, #1b302c); background: var(--surface, #fff); cursor: pointer; }
+.application-workflow-choice input { flex: none; accent-color: var(--primary, #36655a); }
+.application-workflow-choice svg { inline-size: 1.05rem; block-size: 1.05rem; flex: none; color: var(--primary, #36655a); }
+.application-workflow-choice.is-selected { border-color: var(--primary, #36655a); color: var(--primary, #36655a); background: var(--active-bg, #eaf1ee); font-weight: 650; }
+.application-workflow-choice:has(input:focus-visible) { outline: 2px solid var(--primary, #36655a); outline-offset: 2px; }
+.application-workflow-interview > header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.application-workflow-interview > header p, .application-workflow-notes > p { margin: .25rem 0 0; color: var(--text-muted, #53635f); font-size: var(--text-small, .875rem); }
+.application-workflow-cancel { display: inline-flex; align-items: center; gap: .4rem; color: var(--danger, #9b2626); }
+.application-workflow-interview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: .75rem; }
+.application-workflow-interview-grid > label { display: grid; gap: .35rem; min-inline-size: 0; }
+.application-workflow-interview-grid select { min-block-size: var(--control, 2.75rem); padding-inline: .7rem; border: 1px solid var(--border-control, var(--border, #dce4e2)); border-radius: .5rem; color: inherit; background: var(--surface, #fff); font: inherit; }
+.application-workflow-interview-grid .application-workflow-instructions { grid-column: 1 / -1; }
+.application-workflow-notice { margin: 0; padding: .65rem .8rem; border-radius: .5rem; color: var(--primary, #36655a); background: var(--active-bg, #eaf1ee); }
+.application-workflow-notes textarea { margin-block-start: .25rem; }
 .admin-details { display: grid; gap: .5rem; overflow-wrap: anywhere; }
 .admin-details dt { font-weight: 600; }
 .admin-details dd { margin: 0 0 .5rem; }
 .admin-metadata { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 
 @media (max-width: 850px) {
+  .application-workflow-actions, .application-workflow-interview-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-grid, .admin-grid tbody { display: block; }
   .admin-grid thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .admin-grid tbody tr { display: grid; gap: .35rem; padding: .75rem 1rem; border-block-end: 1px solid var(--border, #dce4e2); }

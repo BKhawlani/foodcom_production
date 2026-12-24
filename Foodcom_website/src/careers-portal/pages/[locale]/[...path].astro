@@ -1,0 +1,17 @@
+---
+import LegacyLocaleRedirect from "../../components/LegacyLocaleRedirect.astro";
+import PortalLayout from "../../layouts/PortalLayout.astro";
+
+export function getStaticPaths() {
+  const legacyPaths = ["login", "register", "verify-email", "forgot-password", "reset-password", "apply"];
+  return (["tr", "id"] as const).flatMap((locale) => legacyPaths.map((path) => ({
+    params: { locale, path },
+    props: { destination: `/en/${path}/` },
+  })));
+}
+
+const { destination } = Astro.props;
+---
+<PortalLayout locale="en" title="Foodcom Careers">
+  <LegacyLocaleRedirect {destination} />
+</PortalLayout>

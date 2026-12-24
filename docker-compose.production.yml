@@ -26,6 +26,25 @@ x-backend-env: &backend-env
   DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
   DASHBOARD_PUBLIC_ORIGIN: https://${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
   CAREERS_ALLOWED_ORIGIN: https://${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
+  CANDIDATE_ALLOWED_ORIGIN: ${CANDIDATE_ALLOWED_ORIGIN:?Set CANDIDATE_ALLOWED_ORIGIN in .env.production}
+  CANDIDATE_PORTAL_URL: ${CANDIDATE_PORTAL_URL:?Set CANDIDATE_PORTAL_URL in .env.production}
+  CANDIDATE_TOKEN_HMAC_KEY: ${CANDIDATE_TOKEN_HMAC_KEY:?Set CANDIDATE_TOKEN_HMAC_KEY in .env.production}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:?Set EMAIL_PROVIDER in .env.production}
+  SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env.production}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME in .env.production}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD in .env.production}
+  SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?Set SMTP_FROM_EMAIL in .env.production}
+  SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Foodcom Careers}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-15}
+  CANDIDATE_OTP_EXPIRY_SECONDS: ${CANDIDATE_OTP_EXPIRY_SECONDS:-600}
+  CANDIDATE_OTP_RESEND_COOLDOWN_SECONDS: ${CANDIDATE_OTP_RESEND_COOLDOWN_SECONDS:-60}
+  CANDIDATE_OTP_MAX_ATTEMPTS: ${CANDIDATE_OTP_MAX_ATTEMPTS:-5}
+  CANDIDATE_PASSWORD_RESET_EXPIRY_SECONDS: ${CANDIDATE_PASSWORD_RESET_EXPIRY_SECONDS:-900}
+  CANDIDATE_TURNSTILE_SITE_KEY: ${CANDIDATE_TURNSTILE_SITE_KEY:?Set CANDIDATE_TURNSTILE_SITE_KEY in .env.production}
+  CANDIDATE_TURNSTILE_SECRET_KEY: ${CANDIDATE_TURNSTILE_SECRET_KEY:?Set CANDIDATE_TURNSTILE_SECRET_KEY in .env.production}
+  STORAGE_ROOT: ${STORAGE_ROOT:-/data/private}
   REPORTING_TIMEZONE: ${REPORTING_TIMEZONE:-Asia/Riyadh}
   AI_ACTIVE_QUEUE_LIMIT: ${AI_ACTIVE_QUEUE_LIMIT:-100}
   AI_MAX_RUNS_PER_RESUME: ${AI_MAX_RUNS_PER_RESUME:-6}
@@ -61,7 +80,8 @@ services:
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in .env.production}
       ADMIN_HOST: ${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
-      NGINX_ENVSUBST_FILTER: '^(PUBLIC_HOST|ADMIN_HOST|CAREERS_EDGE_[A-Z_]+)$'
+      CAREERS_HOST: ${CAREERS_HOST:?Set CAREERS_HOST in .env.production}
+      NGINX_ENVSUBST_FILTER: '^(PUBLIC_HOST|ADMIN_HOST|CAREERS_HOST|CAREERS_EDGE_[A-Z_]+)$'
       CAREERS_EDGE_VERIFY_RATE: ${CAREERS_EDGE_VERIFY_RATE:-30r/m}
       CAREERS_EDGE_UPLOAD_RATE: ${CAREERS_EDGE_UPLOAD_RATE:-24r/m}
       CAREERS_EDGE_READ_RATE: ${CAREERS_EDGE_READ_RATE:-60r/m}
@@ -98,6 +118,7 @@ services:
         ipv4_address: ${NGINX_PROXY_IP:-172.30.240.2}
     depends_on:
       admin: { condition: service_healthy }
+      careers-portal: { condition: service_healthy }
       api: { condition: service_healthy }
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8081/health]
@@ -115,6 +136,18 @@ services:
     <<: *static
     build: ./Foodcom_website
 
+  careers-portal:
+    <<: *static
+    image: foodcom-v2/careers-portal:production
+    build:
+      context: ./Foodcom_website
+      target: careers-portal-runtime
+      args:
+        FOODCOM_SITE_TARGET: careers-portal
+        FOODCOM_BUILD_MODE: cms
+        FOODCOM_CMS_INPUT: portal-cms-export
+        PUBLIC_CAREERS_PORTAL_URL: ${PUBLIC_CAREERS_PORTAL_URL:?Set PUBLIC_CAREERS_PORTAL_URL in .env.production}
+
   admin:
     <<: *static
     build:
@@ -129,8 +162,8 @@ services:
     environment:
       <<: *backend-env
       FORWARDED_ALLOW_IPS: ${NGINX_PROXY_IP:-172.30.240.2}
-      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
-      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v5
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v5
       CAREERS_MODE: ${CAREERS_MODE:-off}
       PRIVACY_NOTICE_VERSION: ${PRIVACY_NOTICE_VERSION:-}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
@@ -206,6 +239,29 @@ services:
     cpus: 1.0
     mem_limit: 1024m
 
+  candidate-notification-worker:
+    <<: *backend
+    image: foodcom-v2/backend:production
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      DATABASE_URL: ${WORKER_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL in .env.production}}
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-2}
+    command: [python, -m, app.workers.candidate_notification_worker]
+    networks:
+      database: {}
+      outbound: { gw_priority: 1 }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 100s
+    healthcheck:
+      test: [CMD, python, -c, "from app.database import session_factory; from sqlalchemy import text; s=session_factory()(); s.execute(text('SELECT 1')); s.close()"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+    cpus: 0.5
+    mem_limit: 512m
+
   cms-worker:
     image: foodcom-v2/cms-worker:production
     build:
@@ -224,6 +280,7 @@ services:
     restart: unless-stopped
     command: [python, -m, app.workers.cms_worker]
     environment:
+      <<: *backend-env
       APP_ENV: production
       DATABASE_URL: ${CMS_WORKER_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL in .env.production}}
       DASHBOARD_PUBLIC_ORIGIN: https://${ADMIN_HOST:?Set ADMIN_HOST in .env.production}
@@ -232,8 +289,9 @@ services:
       CMS_PREVIEW_ROOT: /data/cms-previews
       CMS_WEBSITE_DIST_ROOT: /data/website-dist
       CMS_WEBSITE_SOURCE_ROOT: /srv/Foodcom_website/public
-      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v4
-      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v4
+      CMS_PREVIEW_FINGERPRINT: foodcom-astro-phase9b-v5
+      CMS_PUBLISH_FINGERPRINT: foodcom-astro-phase9b-v5
+      PUBLIC_CAREERS_PORTAL_URL: ${PUBLIC_CAREERS_PORTAL_URL:?Set PUBLIC_CAREERS_PORTAL_URL in .env.production}
       CMS_PREVIEW_BUILD_TIMEOUT: ${CMS_BUILD_TIMEOUT_SECONDS:-600}
       CMS_PUBLISH_BUILD_TIMEOUT: ${CMS_BUILD_TIMEOUT_SECONDS:-600}
       CMS_BUILD_MIN_FREE_MIB: ${CMS_BUILD_MIN_FREE_MIB:-2048}
