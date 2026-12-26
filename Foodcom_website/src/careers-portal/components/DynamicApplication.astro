@@ -826,7 +826,23 @@ const copy = applicationCopy[locale];
     return validate(field, currentValue(field));
   }
 
+  function syncTextAnswers(section: PublishedApplicationForm["sections"][number]) {
+    let changed = false;
+    for (const field of section.fields) {
+      if (!["short_text", "long_text", "email", "phone", "number"].includes(field.type)) continue;
+      const control = stepHost?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#application-field-${CSS.escape(field.id)}`);
+      if (!control || control.readOnly) continue;
+      const next: Answer = field.type === "number" && control.value !== "" ? Number(control.value) : control.value;
+      if (answers[field.id] !== next) {
+        setAnswer(field, next);
+        changed = true;
+      }
+    }
+    if (changed) markChanged();
+  }
+
   function validateStep(section: PublishedApplicationForm["sections"][number]) {
+    syncTextAnswers(section);
     const issues = section.fields.map((field) => ({ field, issue: issueFor(field) })).filter((item) => item.issue);
     for (const { field, issue } of issues) {
       const control = stepHost?.querySelector<HTMLElement>(`[id="application-field-${CSS.escape(field.id)}"], [name="application-field-${CSS.escape(field.id)}"]`) ??
