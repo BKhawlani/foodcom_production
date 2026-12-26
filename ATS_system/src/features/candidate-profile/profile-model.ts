@@ -10,6 +10,12 @@ export const applicationStatusLabels = {
   accepted: 'applicationStatusAccepted', notSelected: 'applicationStatusRejected',
 } satisfies Record<NonNullable<Application['status']>, MessageKey>
 
+export const applicationStatusFilterLabels = {
+  received: 'applicationStatusReceived', underReview: 'applicationStatusUnderReview',
+  interviewScheduled: 'applicationStatusInterviewScheduled', accepted: 'applicationStatusAccepted',
+  notSelected: 'applicationStatusRejected',
+} satisfies Partial<Record<NonNullable<Application['status']>, MessageKey>>
+
 export function buildProfile(snapshot: DashboardSnapshot, candidateId: string, applicationId: string | null) {
   const record = snapshot.candidates.find(({ candidate }) => candidate.id === candidateId)
   if (!record) return null

@@ -87,7 +87,8 @@ const overview = z.object({
   })).nullable(),
 })
 const candidate = z.object({
-  id, language: locale, ...fields, currentTitle: text, preferredField: text, yearsOfExperience: number,
+  id, language: locale, ...fields, currentTitle: text, preferredField: text,
+  yearsOfExperience: z.union([z.number(), z.string()]).nullable(),
   education: text, specialization: text, skills: z.array(z.string()).nullable(), applicationCount: count,
   latestApplicationId: id.nullable(), resumeId: id.nullable(), appliedAt: timestamp, analysisStatus: status,
   applicationStatus: z.enum(['received', 'underReview', 'closed', 'interviewRequested', 'interviewScheduled', 'accepted', 'notSelected']).nullable(),

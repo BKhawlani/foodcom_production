@@ -14,7 +14,7 @@ from app.database_schema import ai_jobs, application_history, applications, cand
 from app.modules.identity.access import Actor, Body, MutationReceipt, allow
 from app.modules.identity.admin import AdminEnvelope
 from app.modules.resume_ai.control import ACTIVE, attempts_used, available_queue_slots
-from app.modules.recruitment.statuses import ApplicationStatus
+from app.modules.recruitment.statuses import ACTIVE_APPLICATION_TRANSITIONS, ApplicationStatus
 
 router = APIRouter(prefix="/api/v1", tags=["Recruitment management"])
 ID = Annotated[str, Path(pattern=ID_PATTERN)]
@@ -53,7 +53,7 @@ class ApplicationChange(Body):
 
 
 class InterviewChange(Body):
-    status: Literal["requested", "scheduled", "cancelled"]
+    status: Literal["scheduled", "cancelled"]
     interviewType: Annotated[str | None, Field(max_length=80)] = None
     scheduledAt: datetime | None = None
     timeZone: Annotated[str | None, Field(max_length=64)] = None
@@ -260,23 +260,13 @@ def update_application(application_id: ID, body: ApplicationChange, request: Req
     if "status" in values:
         old = current["status"]
         new = values["status"]
-        if new in {"INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED"}:
+        if new == "INTERVIEW_SCHEDULED":
             interview = one(db, select(interviews.c.status, interviews.c.scheduled_at).where(
                 interviews.c.application_id == application_id,
             ).order_by(interviews.c.updated_at.desc(), interviews.c.id.desc()).limit(1))
-            expected = "requested" if new == "INTERVIEW_REQUESTED" else "scheduled"
-            if not interview or interview["status"] != expected or (
-                    expected == "scheduled" and not interview["scheduled_at"]):
+            if not interview or interview["status"] != "scheduled" or not interview["scheduled_at"]:
                 raise Problem(409, "INTERVIEW_DETAILS_REQUIRED")
-        transitions = {
-            "NEW": {"RECEIVED", "UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-            "RECEIVED": {"RECEIVED", "UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-            "UNDER_REVIEW": {"UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-            "INTERVIEW_REQUESTED": {"INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "UNDER_REVIEW", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-            "INTERVIEW_SCHEDULED": {"INTERVIEW_SCHEDULED", "INTERVIEW_REQUESTED", "UNDER_REVIEW", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-            "ACCEPTED": {"ACCEPTED"}, "NOT_SELECTED": {"NOT_SELECTED"}, "CLOSED": {"CLOSED"},
-        }
-        if new not in transitions.get(old, set()):
+        if new != old and new not in ACTIVE_APPLICATION_TRANSITIONS.get(old, frozenset()):
             raise Problem(409, "INVALID_STATUS_TRANSITION")
         if new != old:
             history_id = new_id()
@@ -332,11 +322,11 @@ def update_interview(application_id: ID, body: InterviewChange, request: Request
 
     if body.status == "scheduled":
         app_status = "INTERVIEW_SCHEDULED"
-    elif body.status == "requested":
-        app_status = "INTERVIEW_REQUESTED"
     else:
         app_status = "UNDER_REVIEW"
     old_status = application["status"]
+    if app_status != old_status and app_status not in ACTIVE_APPLICATION_TRANSITIONS.get(old_status, frozenset()):
+        raise Problem(409, "INVALID_STATUS_TRANSITION")
     if app_status != old_status:
         db.execute(update(applications).where(applications.c.id == application_id)
                    .values(status=app_status, updated_at=now()))
@@ -355,7 +345,7 @@ def update_interview(application_id: ID, body: InterviewChange, request: Request
         elif body.status == "scheduled":
             event = "interview_scheduled"
         else:
-            event = "interview_requested"
+            event = "interview_cancelled"
         from app.modules.candidate_recruitment import queue_application_notification
         queue_application_notification(db, application_id, event,
                                        f"interview:{interview_id}:{new_id()}",
@@ -377,23 +367,19 @@ def update_application_workflow(application_id: ID, body: ApplicationWorkflowCha
     application = require_record(db, applications, application_id, lock=True)
     previous = one(db, select(interviews).where(interviews.c.application_id == application_id)
                    .order_by(interviews.c.updated_at.desc(), interviews.c.id.desc()).limit(1).with_for_update())
-    transitions = {
-        "NEW": {"RECEIVED", "UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-        "RECEIVED": {"RECEIVED", "UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-        "UNDER_REVIEW": {"UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-        "INTERVIEW_REQUESTED": {"INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED", "UNDER_REVIEW", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-        "INTERVIEW_SCHEDULED": {"INTERVIEW_SCHEDULED", "INTERVIEW_REQUESTED", "UNDER_REVIEW", "ACCEPTED", "NOT_SELECTED", "CLOSED"},
-        "ACCEPTED": {"ACCEPTED"}, "NOT_SELECTED": {"NOT_SELECTED"}, "CLOSED": {"CLOSED"},
-    }
     cancelling_to_review = body.interview is not None and body.interview.status == "cancelled" and body.status == "UNDER_REVIEW"
-    if body.status != application["status"] and body.status not in transitions.get(application["status"], set()) and not cancelling_to_review:
+    if body.status != application["status"] and body.status not in ACTIVE_APPLICATION_TRANSITIONS.get(
+            application["status"], frozenset()) and not cancelling_to_review:
+        raise Problem(409, "INVALID_STATUS_TRANSITION")
+
+    if body.status in {"INTERVIEW_REQUESTED", "CLOSED"} and body.interview is not None:
         raise Problem(409, "INVALID_STATUS_TRANSITION")
 
     current_interview = previous
     interview_changed = False
     interview_id = previous["id"] if previous else None
     if body.interview is not None:
-        expected_interview = {"INTERVIEW_REQUESTED": "requested", "INTERVIEW_SCHEDULED": "scheduled"}.get(body.status)
+        expected_interview = {"INTERVIEW_SCHEDULED": "scheduled"}.get(body.status)
         if expected_interview and body.interview.status != expected_interview:
             raise Problem(422, "INTERVIEW_DETAILS_REQUIRED")
         if body.interview.status == "cancelled":
@@ -432,8 +418,8 @@ def update_application_workflow(application_id: ID, body: ApplicationWorkflowCha
                 db.execute(interviews.insert().values(id=interview_id, application_id=application_id, **values))
             current_interview = {**(dict(previous) if previous else {}), **values, "id": interview_id}
 
-    if body.status in {"INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED"}:
-        expected = "requested" if body.status == "INTERVIEW_REQUESTED" else "scheduled"
+    if body.status == "INTERVIEW_SCHEDULED":
+        expected = "scheduled"
         if body.interview is not None and body.interview.status != expected:
             raise Problem(422, "INTERVIEW_DETAILS_REQUIRED")
         if not current_interview or current_interview["status"] != expected or (

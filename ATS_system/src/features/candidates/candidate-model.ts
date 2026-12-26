@@ -29,7 +29,7 @@ export interface CandidateRow {
   preferredField: string | null
   preferredFieldLabel: string | null
   title: string | null
-  experience: number | null
+  experience: number | string | null
   education: string | null
   specialization: string | null
   skills: string[]
@@ -66,7 +66,7 @@ export function buildCandidateRows(snapshot: DashboardSnapshot): Array<Candidate
       preferredField: application?.preferredField?.trim() || null,
       preferredFieldLabel: null,
       title: extracted?.currentTitle?.trim() || null,
-      experience: extracted?.yearsOfExperience ?? null,
+      experience: null,
       education: education?.qualification?.trim() || null,
       specialization: education?.specialization?.trim() || null,
       skills: extracted?.skills?.map(({ name }) => name.trim()).filter(Boolean) ?? [],

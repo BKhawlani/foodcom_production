@@ -115,10 +115,16 @@ export function createCandidateColumns(t: TFunction, language: AppLanguage, befo
       cell: ({ getValue }) => getValue() ?? t('fieldUnspecified'),
     }),
     helper.accessor((row) => row.experience ?? undefined, {
-      ...column('experience'), sortUndefined: 'last', sortingFn: 'basic',
+      ...column('experience'), sortUndefined: 'last', sortingFn: (a, b, id) => {
+        const left = a.getValue<number | string | null>(id)
+        const right = b.getValue<number | string | null>(id)
+        return typeof left === 'number' && typeof right === 'number'
+          ? left - right : collator.compare(String(left ?? ''), String(right ?? ''))
+      },
       cell: ({ getValue }) => {
         const value = getValue()
-        return value === undefined ? unavailable : t('yearsUnit', { years: formatNumber(value, language) })
+        if (value === undefined) return unavailable
+        return typeof value === 'number' ? t('yearsUnit', { years: formatNumber(value, language) }) : <bdi>{value}</bdi>
       },
     }),
     textColumn('education', (row) => row.education, 'resume'),

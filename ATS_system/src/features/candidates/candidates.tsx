@@ -6,7 +6,7 @@ import type { ChangeEventHandler, MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { pageSizes } from '../../app/preference'
-import type { CandidateApplicationStatus } from '../../data/dashboard-dto'
+import type { CandidateApplicationFilterStatus } from '../../data/dashboard-dto'
 import { useDashboardSnapshot } from '../../data/use-dashboard-snapshot'
 import { httpDashboard, apiMode, backendMode } from '../../data/http-dashboard'
 import { reportingDay } from '../../shared/reporting-date'
@@ -20,13 +20,13 @@ import { createCandidateColumns, readColumnPreferences, saveColumnPreferences } 
 import { ActiveCandidateFilters, CandidateFilterControl } from './candidate-filters'
 import { buildCandidateRows, clearCandidateFilter, emptyFilters, filterCandidateRows } from './candidate-model'
 import type { CandidateRow } from './candidate-model'
-import { applicationStatusLabels } from '../candidate-profile/profile-model'
+import { applicationStatusFilterLabels } from '../candidate-profile/profile-model'
 import { useCandidatesView } from './candidates-state'
 import './candidates.css'
 
 const noRows: CandidateRow[] = []
-const applicationStatusOptions = Object.entries(applicationStatusLabels).map(([value, label]) => ({
-  value: value as CandidateApplicationStatus, label,
+const applicationStatusOptions = Object.entries(applicationStatusFilterLabels).map(([value, label]) => ({
+  value: value as CandidateApplicationFilterStatus, label,
 }))
 
 function RowCheckbox({ label, checked, mixed = false, onChange }: {
@@ -206,7 +206,7 @@ export default function Candidates() {
             }}><option value="">{t('allFields')}</option>{remote.data?.professionalFieldOptions.map(({ value, label }) =>
               <option key={value} value={value}>{label}</option>)}</Select>}
             {backendMode && <Select label={t('applicationStatusFilter')} value={view.applicationStatus} onChange={event => {
-              const value = event.currentTarget.value as CandidateApplicationStatus | ''
+              const value = event.currentTarget.value as CandidateApplicationFilterStatus | ''
               update(current => ({ ...current, applicationStatus: value, pagination: { ...current.pagination, pageIndex: 0 } }))
             }}><option value="">{t('allApplicationStatuses')}</option>{applicationStatusOptions.map(option =>
               <option key={option.value} value={option.value}>{t(option.label)}</option>)}</Select>}

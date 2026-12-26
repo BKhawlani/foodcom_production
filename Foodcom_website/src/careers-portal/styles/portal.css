@@ -318,6 +318,22 @@
   .portal-header__desktop-control { display: none !important; }
   .portal-account-menu { display: block; }
 }
+@media (max-width: 48rem) {
+  .portal-application-step-nav { display: flex; flex-wrap: nowrap; gap: .2rem; overflow: visible; }
+  .portal-application-step-nav > span, .portal-application-step-link {
+    box-sizing: border-box;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    max-inline-size: none;
+    padding-inline: .25rem;
+    overflow-wrap: anywhere;
+    text-align: center;
+    white-space: normal;
+    font-size: clamp(.68rem, 1.45vw, .82rem);
+    line-height: 1.35;
+  }
+  .portal-application [data-application-back] { display: none !important; }
+}
 @media (max-width: 42rem) {
   .portal-header { gap: .35rem; min-block-size: 4.1rem; padding-block: .35rem; }
   .portal-brand { gap: .35rem; }
@@ -350,8 +366,6 @@
   .portal-application { gap: .8rem; margin-block: 1.15rem; }
   .portal-application form { gap: .8rem; }
   .portal-application-field { margin-block: .7rem; }
-  .portal-application-step-nav { flex-wrap: wrap; overflow-x: visible; }
-  .portal-application-step-nav > span, .portal-application-step-link { box-sizing: border-box; flex: 1 1 calc(50% - .35rem); max-inline-size: none; min-inline-size: 0; overflow-wrap: anywhere; text-align: center; }
   .portal-application-actions { gap: .55rem; }
   .portal-application-actions > button, .portal-application-actions > a { min-block-size: 2.75rem; }
   .portal-application-actions { justify-content: stretch; }

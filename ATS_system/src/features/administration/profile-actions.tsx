@@ -12,11 +12,11 @@ import type { MessageKey } from '../../shared/i18n'
 import { DateText, Issue, ListState, useWork } from './workspace'
 
 export const transitions: Record<string, readonly string[]> = {
-  NEW: ['RECEIVED', 'UNDER_REVIEW', 'INTERVIEW_REQUESTED', 'INTERVIEW_SCHEDULED', 'ACCEPTED', 'NOT_SELECTED', 'CLOSED'],
-  RECEIVED: ['UNDER_REVIEW', 'INTERVIEW_REQUESTED', 'INTERVIEW_SCHEDULED', 'ACCEPTED', 'NOT_SELECTED', 'CLOSED'],
-  UNDER_REVIEW: ['INTERVIEW_REQUESTED', 'INTERVIEW_SCHEDULED', 'ACCEPTED', 'NOT_SELECTED', 'CLOSED'],
-  INTERVIEW_REQUESTED: ['INTERVIEW_SCHEDULED', 'UNDER_REVIEW', 'ACCEPTED', 'NOT_SELECTED', 'CLOSED'],
-  INTERVIEW_SCHEDULED: ['INTERVIEW_REQUESTED', 'UNDER_REVIEW', 'ACCEPTED', 'NOT_SELECTED', 'CLOSED'],
+  NEW: ['RECEIVED', 'UNDER_REVIEW', 'INTERVIEW_SCHEDULED', 'ACCEPTED', 'NOT_SELECTED'],
+  RECEIVED: ['UNDER_REVIEW', 'INTERVIEW_SCHEDULED', 'ACCEPTED', 'NOT_SELECTED'],
+  UNDER_REVIEW: ['INTERVIEW_SCHEDULED', 'ACCEPTED', 'NOT_SELECTED'],
+  INTERVIEW_REQUESTED: ['INTERVIEW_SCHEDULED', 'UNDER_REVIEW', 'ACCEPTED', 'NOT_SELECTED'],
+  INTERVIEW_SCHEDULED: ['UNDER_REVIEW', 'ACCEPTED', 'NOT_SELECTED'],
   ACCEPTED: [], NOT_SELECTED: [], CLOSED: [],
 }
 
@@ -130,7 +130,7 @@ function Correction({ id, item, save }: { id: string; item: OperationalCandidate
   </form>
 }
 
-type WorkflowStatus = 'UNDER_REVIEW' | 'INTERVIEW_REQUESTED' | 'INTERVIEW_SCHEDULED' | 'ACCEPTED' | 'NOT_SELECTED'
+type WorkflowStatus = 'UNDER_REVIEW' | 'INTERVIEW_SCHEDULED' | 'ACCEPTED' | 'NOT_SELECTED'
 const actionStatuses: Array<{ status: WorkflowStatus; label: MessageKey; icon: typeof Clock3 }> = [
   { status: 'UNDER_REVIEW', label: 'applicationActionReview', icon: Clock3 },
   { status: 'INTERVIEW_SCHEDULED', label: 'applicationActionInterview', icon: MessageSquareText },
@@ -208,9 +208,8 @@ function ApplicationForm({ id, item, interview, pending, onCanSave, save }: { id
     const wantsInterview = finalStatus === 'INTERVIEW_SCHEDULED'
     if ((wantsInterview || currentInterviewInput) && !interviewValid) { setValidation(t('interviewCompleteDetailsRequired')); return }
     if (cancelInterview && !interviewActive) { setValidation(t('interviewNothingToCancel')); return }
-    const committedStatus = finalStatus === 'INTERVIEW_REQUESTED' && currentInterviewInput ? 'INTERVIEW_SCHEDULED' : finalStatus
     const body: { status: string; notes: string | null; interview?: InterviewInput } = {
-      status: cancelInterview ? 'UNDER_REVIEW' : committedStatus, notes: notes.trim() || null,
+      status: cancelInterview ? 'UNDER_REVIEW' : finalStatus, notes: notes.trim() || null,
     }
     if (cancelInterview && interview) body.interview = { status: 'cancelled', interviewType: method,
       scheduledAt: interview.scheduled_at, timeZone: interview.timezone, location: interview.location, meetingLink: interview.meeting_link,

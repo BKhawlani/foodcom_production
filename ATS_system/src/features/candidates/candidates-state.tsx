@@ -5,12 +5,12 @@ import { Outlet } from 'react-router-dom'
 import { emptyFilters } from './candidate-model'
 import type { CandidateFilters } from './candidate-model'
 import type { CandidateId } from '../../domain/recruitment'
-import type { CandidateApplicationStatus } from '../../data/dashboard-dto'
+import type { CandidateApplicationFilterStatus } from '../../data/dashboard-dto'
 import { useWorkspacePreferences } from '../../app/workspace-preferences'
 
 interface CandidateView {
   search: string
-  applicationStatus: CandidateApplicationStatus | ''
+  applicationStatus: CandidateApplicationFilterStatus | ''
   filters: CandidateFilters
   sorting: SortingState
   pagination: PaginationState
