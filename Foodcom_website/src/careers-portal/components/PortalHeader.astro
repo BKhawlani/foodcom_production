@@ -19,10 +19,21 @@ const pagePath = (routeSuffix ? `/${routeSuffix}` : "/") as `/${string}`;
   </a>
   <div class="portal-header__actions">
     <LanguageSwitcher {locale} {pagePath} idSuffix="-careers-portal" availableLocales={portalLocales} />
-<a class="portal-login" href={`/${locale}/login/`} data-candidate-login>{copy.login}</a>
-<a class="portal-login" href={`/${locale}/my-application/`} data-candidate-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص بي" : "My Application"}</a>
-<span class="portal-user" data-candidate-user hidden dir="ltr"></span>
-<button class="portal-login portal-logout" type="button" data-candidate-logout hidden>{authCopy[locale].logout}</button>
+<a class="portal-login portal-header__desktop-control" href={`/${locale}/login/`} data-candidate-login>{copy.login}</a>
+<a class="portal-login portal-header__desktop-control" href={`/${locale}/my-application/`} data-candidate-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص\u00a0بي" : "My Application"}</a>
+<span class="portal-user portal-header__desktop-control" data-candidate-user hidden dir="ltr"></span>
+<button class="portal-login portal-logout portal-header__desktop-control" type="button" data-candidate-logout hidden>{authCopy[locale].logout}</button>
+    <details class="portal-account-menu" data-mobile-account>
+      <summary aria-label={locale === "ar" ? "الحساب" : "Candidate account"} title={locale === "ar" ? "الحساب" : "Candidate account"}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>
+      </summary>
+      <div class="portal-account-menu__panel" aria-label={locale === "ar" ? "الحساب" : "Account menu"}>
+        <span class="portal-account-menu__email portal-user" data-candidate-user dir="ltr" hidden></span>
+        <a class="portal-account-menu__link" href={`/${locale}/login/`} data-candidate-login>{copy.login}</a>
+        <a class="portal-account-menu__link" href={`/${locale}/my-application/`} data-candidate-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص\u00a0بي" : "My Application"}</a>
+        <button class="portal-account-menu__link" type="button" data-candidate-logout hidden>{authCopy[locale].logout}</button>
+      </div>
+    </details>
 <span class="portal-header-status" data-candidate-status role="status" aria-live="polite" hidden></span>
   </div>
 </header>
@@ -35,25 +46,29 @@ const pagePath = (routeSuffix ? `/${routeSuffix}` : "/") as `/${string}`;
 
   for (const header of document.querySelectorAll<HTMLElement>(".portal-header")) {
     const locale = (header.dataset.locale ?? document.documentElement.lang ?? "ar") as Locale;
-    const login = header.querySelector<HTMLAnchorElement>("[data-candidate-login]");
-    const identity = header.querySelector<HTMLElement>("[data-candidate-user]");
-    const myApplication = header.querySelector<HTMLAnchorElement>("[data-candidate-my-application]");
-    const logout = header.querySelector<HTMLButtonElement>("[data-candidate-logout]");
+    const logins = header.querySelectorAll<HTMLAnchorElement>("[data-candidate-login]");
+    const identities = header.querySelectorAll<HTMLElement>("[data-candidate-user]");
+    const myApplications = header.querySelectorAll<HTMLAnchorElement>("[data-candidate-my-application]");
+    const logouts = header.querySelectorAll<HTMLButtonElement>("[data-candidate-logout]");
+    const myApplication = myApplications[0];
     const status = header.querySelector<HTMLElement>("[data-candidate-status]");
     const language = header.querySelector<HTMLDetailsElement>(".site-language");
     function display(session: { email: string } | null) {
-      if (login) login.hidden = !!session;
-      if (identity) {
+      logins.forEach((login) => { login.hidden = !!session; });
+      identities.forEach((identity) => {
         identity.hidden = !session;
         identity.textContent = session?.email ?? "";
-      }
-      if (logout) logout.hidden = !session;
-      if (!session && myApplication) myApplication.hidden = true;
+      });
+      logouts.forEach((logout) => { logout.hidden = !session; });
+      myApplications.forEach((link) => { link.hidden = true; });
     }
     getCandidateSession().then(async (session) => {
       display(session);
       if (!session || !myApplication) return;
-      try { await getSubmittedApplication(); myApplication.hidden = false; }
+      try {
+        await getSubmittedApplication();
+        myApplications.forEach((link) => { link.hidden = false; });
+      }
       catch (error) {
         if (!(error instanceof CandidateApiError && error.status === 404) && status) {
           status.textContent = authCopy[locale].sessionUnavailable;
@@ -70,15 +85,25 @@ const pagePath = (routeSuffix ? `/${routeSuffix}` : "/") as `/${string}`;
       language.querySelector("summary")?.focus();
       language.open = false;
     });
-    logout?.addEventListener("click", async () => {
-      logout.disabled = true;
+    logouts.forEach((logout) => logout.addEventListener("click", async () => {
+      logouts.forEach((button) => { button.disabled = true; });
       try {
         await logoutCandidate();
         window.location.assign(`/${locale}/`);
       } catch {
-        logout.disabled = false;
+        logouts.forEach((button) => { button.disabled = false; });
         if (status) { status.textContent = authCopy[locale].sessionUnavailable; status.hidden = false; }
       }
+    }));
+    const accountMenu = header.querySelector<HTMLDetailsElement>("[data-mobile-account]");
+    document.addEventListener("pointerdown", (event) => {
+      if (accountMenu?.open && event.target instanceof Node && !accountMenu.contains(event.target)) accountMenu.open = false;
+    });
+    accountMenu?.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !accountMenu.open) return;
+      event.preventDefault();
+      accountMenu.querySelector("summary")?.focus();
+      accountMenu.open = false;
     });
   }
 </script>

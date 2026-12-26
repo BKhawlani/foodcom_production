@@ -5,7 +5,7 @@ import PortalFooter from "./PortalFooter.astro";
 import type { Locale } from "../../config/locales.ts";
 const { locale } = Astro.props as { locale: Locale };
 const ar = locale === "ar";
-const title = ar ? "طلب التوظيف الخاص بي" : "My Application";
+const title = ar ? "طلب التوظيف الخاص\u00a0بي" : "My Application";
 ---
 <PortalLayout locale={locale} title={`${title} | Foodcom Careers`}>
   <main id="main-content" class="portal-auth-main">

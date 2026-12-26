@@ -34,7 +34,7 @@ const copy = portalCopy[locale];
     <p class="portal-job-description" data-job-value="description" dir="auto"></p>
     <div class="portal-dialog__actions">
       <button type="button" class="portal-action" data-job-apply>{copy.apply}</button>
-      <a class="portal-action" href={`/${locale}/my-application/`} data-job-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص بي" : "My Application"}</a>
+      <a class="portal-action" href={`/${locale}/my-application/`} data-job-my-application hidden>{locale === "ar" ? "طلب التوظيف الخاص\u00a0بي" : "My Application"}</a>
     </div>
   </dialog>
 
@@ -209,7 +209,7 @@ const copy = portalCopy[locale];
         if (generalButton) {
           const replacement = document.createElement("a"); replacement.className = "portal-action";
           replacement.href = `/${locale}/my-application/`;
-          replacement.textContent = locale === "ar" ? "طلب التوظيف الخاص بي" : "My Application";
+          replacement.textContent = locale === "ar" ? "طلب التوظيف الخاص\u00a0بي" : "My Application";
           generalButton.replaceWith(replacement);
         }
           } catch (error) {

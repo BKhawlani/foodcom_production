@@ -510,7 +510,9 @@ const copy = applicationCopy[locale];
       matches.forEach((option, index) => {
         const item = document.createElement("div"); item.className = "portal-select__option";
         item.id = `application-option-${field.id}-${index}`; item.setAttribute("role", "option"); item.setAttribute("aria-selected", String(selected.has(option.value)));
-        item.textContent = labelFor(option); item.dir = locale === "ar" ? "rtl" : "ltr";
+        item.dir = locale === "ar" ? "rtl" : "ltr";
+        const optionLabel = document.createElement("span"); optionLabel.className = "portal-select__option-label";
+        optionLabel.textContent = labelFor(option); item.append(optionLabel);
         if (index === activeIndex) { item.dataset.active = "true"; input.setAttribute("aria-activedescendant", item.id); }
         item.addEventListener("pointerdown", (event) => event.preventDefault());
         item.addEventListener("click", () => choose(option, multiple)); panel.append(item);

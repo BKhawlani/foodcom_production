@@ -13,6 +13,8 @@ COPY app app
 COPY migrations migrations
 COPY scripts scripts
 COPY alembic.ini pyproject.toml ./
+RUN chmod -R a+rX /srv/backend/app /srv/backend/migrations /srv/backend/scripts \
+    && chmod 644 /srv/backend/alembic.ini /srv/backend/pyproject.toml
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log", "--limit-concurrency", "32"]
