@@ -168,21 +168,31 @@
 .portal-application-input { box-sizing: border-box; direction: inherit; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-block-size: 3rem; padding: .65rem .8rem; border: 1px solid var(--color-border-decorative); border-radius: .2rem; color: var(--color-text-primary); background: var(--color-background-white); font: inherit; text-align: start; }
 .portal-application-input[dir="rtl"] { direction: rtl; text-align: right; }
 .portal-application-input[dir="ltr"] { direction: ltr; text-align: left; }
-.portal-date-control { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); box-sizing: border-box; inline-size: 100%; width: 100%; min-inline-size: 0; min-width: 0; max-inline-size: 100%; max-width: 100%; overflow: hidden; }
-.portal-application-input[type="date"].portal-date-input { grid-area: 1 / 1; display: block; box-sizing: border-box; appearance: auto; -webkit-appearance: auto; inline-size: 100%; width: 100%; min-inline-size: 0; min-width: 0; max-inline-size: 100%; max-width: 100%; block-size: 3rem; height: 3rem; min-block-size: 3rem; min-height: 3rem; max-block-size: 3rem; max-height: 3rem; margin: 0; padding: .65rem .8rem; }
-.portal-application-input[type="date"][dir="rtl"] { direction: rtl; text-align: right; unicode-bidi: isolate; }
-.portal-application-input[type="date"][dir="ltr"] { direction: ltr; text-align: left; unicode-bidi: isolate; }
-.portal-application-input[type="date"].portal-date-input[data-date-empty="true"] { color: transparent; }
-.portal-application-input[type="date"]::-webkit-datetime-edit,
-.portal-application-input[type="date"]::-webkit-date-and-time-value { min-inline-size: 0; min-width: 0; direction: inherit; text-align: inherit; unicode-bidi: isolate; }
-.portal-application-input[type="date"].portal-date-input[data-date-empty="true"]::-webkit-datetime-edit { color: transparent; }
-.portal-application-input[type="date"].portal-date-input[data-date-empty="true"]::-webkit-datetime-edit-fields-wrapper { opacity: 0; }
-.portal-application-input[type="date"]::-webkit-calendar-picker-indicator { display: block; opacity: 1; margin: 0; cursor: pointer; }
-.portal-application-input[type="date"]::-webkit-datetime-edit-fields-wrapper { direction: inherit; }
-.portal-date-placeholder { position: absolute; inset-block: 1px; inset-inline-start: .8rem; inset-inline-end: 2.65rem; display: flex; align-items: center; min-inline-size: 0; overflow: hidden; color: var(--color-text-secondary); font: inherit; line-height: normal; pointer-events: none; unicode-bidi: isolate; white-space: nowrap; }
-.portal-date-placeholder[dir="rtl"] { inset-inline-start: 2.65rem; inset-inline-end: .8rem; direction: rtl; text-align: right; }
-.portal-date-placeholder[dir="ltr"] { direction: ltr; text-align: left; }
-.portal-date-placeholder[hidden] { display: none; }
+.portal-date-picker { position: relative; box-sizing: border-box; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; }
+.portal-date-picker__input { display: block; box-sizing: border-box; inline-size: 100%; width: 100%; min-inline-size: 0; min-width: 0; max-inline-size: 100%; max-width: 100%; block-size: 3rem; height: 3rem; min-block-size: 3rem; min-height: 3rem; max-block-size: 3rem; max-height: 3rem; margin: 0; }
+.portal-date-picker__input[readonly] { background: var(--color-background-white); }
+.portal-date-picker[dir="rtl"] .portal-date-picker__input { padding-inline-start: .8rem; padding-inline-end: 2.85rem; }
+.portal-date-picker[dir="ltr"] .portal-date-picker__input { padding-inline-start: .8rem; padding-inline-end: 2.85rem; }
+.portal-date-picker__input::placeholder { color: var(--color-text-secondary); opacity: 1; }
+.portal-date-picker__trigger { position: absolute; inset-block-start: .35rem; inset-inline-end: .35rem; display: grid; place-items: center; inline-size: 2.3rem; block-size: 2.3rem; padding: .45rem; border: 0; border-radius: .2rem; color: var(--color-text-secondary); background: transparent; cursor: pointer; }
+.portal-date-picker__trigger svg { inline-size: 1.25rem; block-size: 1.25rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.portal-date-picker__trigger:hover { color: var(--color-brand-primary); background: var(--color-background-tint); }
+.portal-date-picker__trigger:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 1px; }
+.portal-date-picker__panel { position: absolute; z-index: 12; inset-block-start: calc(100% + .35rem); inset-inline-start: 0; box-sizing: border-box; inline-size: min(100%, 22rem); padding: .8rem; border: 1px solid var(--color-border-decorative); border-radius: .25rem; color: var(--color-text-primary); background: var(--color-background-white); box-shadow: 0 .45rem 1.2rem rgb(0 0 0 / 13%); }
+.portal-date-picker__panel[hidden] { display: none; }
+.portal-date-picker__controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.5rem, .65fr); gap: .5rem; margin-block-end: .65rem; }
+.portal-date-picker__select { box-sizing: border-box; min-inline-size: 0; inline-size: 100%; min-block-size: 2.75rem; padding: .45rem .6rem; border: 1px solid var(--color-border-decorative); border-radius: .2rem; color: var(--color-text-primary); background: var(--color-background-white); font: inherit; }
+.portal-date-picker__select:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 1px; }
+.portal-date-picker__calendar { min-inline-size: 0; }
+.portal-date-picker__weekdays, .portal-date-picker__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .2rem; }
+.portal-date-picker__weekdays { margin-block-end: .25rem; color: var(--color-text-secondary); font-size: .78rem; text-align: center; }
+.portal-date-picker__weekdays > span { min-inline-size: 0; padding-block: .25rem; }
+.portal-date-picker__day, .portal-date-picker__empty-day { display: grid; place-items: center; min-inline-size: 0; min-block-size: 2.65rem; }
+.portal-date-picker__day { inline-size: 100%; padding: .2rem; border: 1px solid transparent; border-radius: .2rem; color: var(--color-text-primary); background: transparent; font: inherit; cursor: pointer; }
+.portal-date-picker__day:hover:not(:disabled), .portal-date-picker__day[aria-selected="true"] { border-color: var(--color-brand-primary); color: var(--color-brand-primary); background: var(--color-background-tint); }
+.portal-date-picker__day:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 1px; }
+.portal-date-picker__day:disabled { color: var(--color-text-secondary); opacity: .45; cursor: not-allowed; }
+.portal-date-picker__empty-day { pointer-events: none; }
 .portal-application-input::placeholder { color: var(--color-text-secondary); opacity: 1; text-align: inherit; }
 .portal-application-input[dir="rtl"]::placeholder { direction: rtl; text-align: right; }
 .portal-application-input[dir="ltr"]::placeholder { direction: ltr; text-align: left; }
