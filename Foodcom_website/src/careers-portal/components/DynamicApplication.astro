@@ -781,7 +781,7 @@ const copy = applicationCopy[locale];
       input.id = `application-field-${field.id}`;
       input.dir = controlDirection(field);
       if (field.type === "date") input.lang = locale;
-      input.placeholder = localized(field.placeholder);
+      input.placeholder = field.type === "date" ? "" : localized(field.placeholder);
       if (typeof value === "string" || typeof value === "number") input.value = String(value);
       let inputContainer: HTMLElement = input;
       if (field.type === "date" && input instanceof HTMLInputElement) {
@@ -799,24 +799,26 @@ const copy = applicationCopy[locale];
         dateControl.append(input, datePlaceholder);
         inputContainer = dateControl;
       }
+      const syncDatePresentation = () => {
+        if (!(input instanceof HTMLInputElement) || field.type !== "date") return;
+        const empty = input.value === "";
+        input.dataset.dateEmpty = String(empty);
+        if (datePlaceholder) datePlaceholder.hidden = !empty;
+      };
       if (typeof field.validation.minLength === "number") input.minLength = field.validation.minLength;
       if (typeof field.validation.maxLength === "number") input.maxLength = field.validation.maxLength;
       label.htmlFor = input.id;
       control = input;
       input.addEventListener("input", () => {
-        if (input instanceof HTMLInputElement && field.type === "date") {
-          input.dataset.dateEmpty = String(input.value === "");
-          if (datePlaceholder) datePlaceholder.hidden = input.value !== "";
-        }
+        syncDatePresentation();
         const value: Answer = field.type === "number" && input.value !== "" ? Number(input.value) : input.value;
         setAnswer(field, value);
         setError(field, input, validate(field, value));
       });
       if (input instanceof HTMLInputElement && field.type === "date") {
-        input.addEventListener("change", () => {
-          input.dataset.dateEmpty = String(input.value === "");
-          if (datePlaceholder) datePlaceholder.hidden = input.value !== "";
-        });
+        input.addEventListener("focus", syncDatePresentation);
+        input.addEventListener("blur", syncDatePresentation);
+        input.addEventListener("change", syncDatePresentation);
       }
       wrapper.append(label, inputContainer);
     }
