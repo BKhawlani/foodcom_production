@@ -27,6 +27,7 @@ export interface CandidateRow {
   appliedDay: number | null
   applicationCount: number | null
   preferredField: string | null
+  preferredFieldLabel: string | null
   title: string | null
   experience: number | null
   education: string | null
@@ -63,6 +64,7 @@ export function buildCandidateRows(snapshot: DashboardSnapshot): Array<Candidate
       appliedDay: application ? reportingDay(application.submittedAt) : null,
       applicationCount: applications.size,
       preferredField: application?.preferredField?.trim() || null,
+      preferredFieldLabel: null,
       title: extracted?.currentTitle?.trim() || null,
       experience: extracted?.yearsOfExperience ?? null,
       education: education?.qualification?.trim() || null,

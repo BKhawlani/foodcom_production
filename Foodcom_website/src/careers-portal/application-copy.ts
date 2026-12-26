@@ -14,7 +14,7 @@ export const applicationCopy: Record<Locale, {
   documentRemoved: string; requiredDocumentMissing: string; uploaded: string; noDocuments: string;
   discardTitle: string; discardMessage: string; discardConfirm: string; discarding: string; cancel: string;
   submitTitle: string; submitMessage: string; submitConfirm: string; submitLoading: string; backReview: string;
-  privacyNotice: string; searchOptions: string; noOptions: string; selectFile: string; replaceFile: string; dropFile: string;
+  privacyNotice: string; selectOption: string; searchOptions: string; noOptions: string; selectFile: string; replaceFile: string; dropFile: string;
   removingDocument: string;
 }> = {
   ar: {
@@ -43,7 +43,7 @@ export const applicationCopy: Record<Locale, {
     discardConfirm: "حذف المسودة", discarding: "جارٍ حذف المسودة…", cancel: "إلغاء", removingDocument: "جارٍ إزالة المستند…",
     submitTitle: "تأكيد إرسال طلب التوظيف", submitMessage: "يرجى التأكد من صحة جميع المعلومات والمستندات قبل إرسال طلبك. بعد الإرسال، لن تتمكن من تقديم طلب جديد، ويمكنك متابعة حالة طلبك من خلال حسابك.",
     submitConfirm: "إرسال الطلب", submitLoading: "جارٍ إرسال الطلب…", backReview: "العودة للمراجعة", privacyNotice: "إشعار الخصوصية",
-    searchOptions: "ابحث في الخيارات", noOptions: "لا توجد خيارات مطابقة.", selectFile: "اختيار ملف", replaceFile: "استبدال الملف", dropFile: "اسحب الملف إلى هنا أو اختر ملفاً",
+    selectOption: "اختر خيارًا", searchOptions: "ابحث في الخيارات", noOptions: "لا توجد خيارات مطابقة.", selectFile: "اختيار ملف", replaceFile: "استبدال الملف", dropFile: "اسحب الملف إلى هنا أو اختر ملفاً",
   },
   en: {
     loading: "Loading the published application form…", retry: "Try again", sessionRequired: "Your session has expired. Log in to continue.",
@@ -72,7 +72,7 @@ export const applicationCopy: Record<Locale, {
     discardConfirm: "Discard Draft", discarding: "Discarding draft…", cancel: "Cancel", removingDocument: "Removing document…",
     submitTitle: "Confirm Application Submission", submitMessage: "Please ensure that all information and documents are correct before submitting your application. Once submitted, you will not be able to submit another application, but you can track its status through your account.",
     submitConfirm: "Submit Application", submitLoading: "Submitting application…", backReview: "Back to Review", privacyNotice: "Privacy Notice",
-    searchOptions: "Search options", noOptions: "No matching options.", selectFile: "Select File", replaceFile: "Replace File", dropFile: "Drop a file here or choose a file",
+    selectOption: "Select an option", searchOptions: "Search options", noOptions: "No matching options.", selectFile: "Select File", replaceFile: "Replace File", dropFile: "Drop a file here or choose a file",
   },
   tr: {
     loading: "Yayımlanmış başvuru formu yükleniyor…", retry: "Tekrar dene", sessionRequired: "Oturumunuz sona erdi. Devam etmek için giriş yapın.",
@@ -101,7 +101,7 @@ export const applicationCopy: Record<Locale, {
     discardConfirm: "Taslağı sil", discarding: "Taslak siliniyor…", cancel: "İptal", removingDocument: "Belge kaldırılıyor…",
     submitTitle: "Başvuruyu göndermeyi onayla", submitMessage: "Başvurunuzu göndermeden önce tüm bilgilerin ve belgelerin doğru olduğundan emin olun. Gönderdikten sonra yeni bir başvuru yapamazsınız; başvurunuzun durumunu hesabınızdan takip edebilirsiniz.",
     submitConfirm: "Başvuruyu gönder", submitLoading: "Başvuru gönderiliyor…", backReview: "Başvuruya dön", privacyNotice: "Gizlilik Bildirimi",
-    searchOptions: "Seçeneklerde ara", noOptions: "Eşleşen seçenek yok.", selectFile: "Dosya seç", replaceFile: "Dosyayı değiştir", dropFile: "Dosyayı buraya bırakın veya seçin",
+    selectOption: "Bir seçenek belirleyin", searchOptions: "Seçeneklerde ara", noOptions: "Eşleşen seçenek yok.", selectFile: "Dosya seç", replaceFile: "Dosyayı değiştir", dropFile: "Dosyayı buraya bırakın veya seçin",
   },
   id: {
     loading: "Memuat formulir lamaran yang dipublikasikan…", retry: "Coba lagi", sessionRequired: "Sesi Anda telah berakhir. Masuk untuk melanjutkan.",
@@ -130,6 +130,6 @@ export const applicationCopy: Record<Locale, {
     discardConfirm: "Hapus Draf", discarding: "Menghapus draf…", cancel: "Batal", removingDocument: "Menghapus dokumen…",
     submitTitle: "Konfirmasi Pengiriman Lamaran", submitMessage: "Pastikan semua informasi dan dokumen sudah benar sebelum mengirim lamaran. Setelah dikirim, Anda tidak dapat mengirim lamaran lain, tetapi dapat melacak statusnya melalui akun Anda.",
     submitConfirm: "Kirim Lamaran", submitLoading: "Mengirim lamaran…", backReview: "Kembali ke Tinjauan", privacyNotice: "Pemberitahuan Privasi",
-    searchOptions: "Cari opsi", noOptions: "Tidak ada opsi yang cocok.", selectFile: "Pilih File", replaceFile: "Ganti File", dropFile: "Letakkan file di sini atau pilih file",
+    selectOption: "Pilih opsi", searchOptions: "Cari opsi", noOptions: "Tidak ada opsi yang cocok.", selectFile: "Pilih File", replaceFile: "Ganti File", dropFile: "Letakkan file di sini atau pilih file",
   },
 };

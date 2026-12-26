@@ -7,10 +7,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useDashboardRepository, useDashboardSnapshot } from '../../data/use-dashboard-snapshot'
 import type { DashboardRepository } from '../../data/dashboard-repository'
 import { DashboardApiError, fetchPrivatePdfPreview, httpDashboard, apiMode, backendMode } from '../../data/http-dashboard'
-import { fieldGroup } from '../../domain/recruitment'
 import type { ApplicationId, ResumeId } from '../../domain/recruitment'
 import { formatDate, formatNumber, normalizeLanguage } from '../../shared/i18n'
-import { fieldLabels } from '../../shared/i18n/recruitment-labels'
 import { useMediaQuery } from '../../shared/use-media-query'
 import { Button, buttonClass } from '../../shared/ui/controls'
 import { Avatar, EmptyState, ErrorState, Skeleton, StatusIndicator } from '../../shared/ui/feedback'
@@ -99,7 +97,6 @@ function ProfileHeader({ profile }: { profile: CandidateProfileData }) {
   const language = normalizeLanguage(i18n.resolvedLanguage)
   const { candidate, selected, latest, resume } = profile
   const location = [candidate.submitted.city, displayCountryName(candidate.submitted.country, language)].filter(Boolean).join(language === 'ar' ? '، ' : ', ')
-  const field = selected ? t(fieldLabels[fieldGroup(selected.application.preferredField)]) : t('unavailable')
   return (
     <header className="profile-heading">
       <div className="profile-identity">
@@ -108,7 +105,6 @@ function ProfileHeader({ profile }: { profile: CandidateProfileData }) {
           <p>{candidate.submitted.email ? <bdi dir="ltr">{candidate.submitted.email}</bdi> : t('unavailable')}</p></div>
       </div>
       <dl className="profile-header-facts">
-        <div><dt>{t('field')}</dt><dd>{field}</dd></div>
         <div><dt>{t('city')} / {t('country')}</dt><dd>{location ? <bdi lang={candidate.language ?? undefined}>{location}</bdi> : t('unavailable')}</dd></div>
         <div><dt>{t('latestApplication')}</dt><dd>{latest?.application.submittedAt ? <time dateTime={latest.application.submittedAt}>{formatDate(latest.application.submittedAt, language)}</time> : t('unavailable')}</dd></div>
         <div><dt>{t('status')}</dt><dd>{resume?.status ? <StatusIndicator status={resume.status} /> : t('analysisUnavailable')}</dd></div>

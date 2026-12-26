@@ -5,9 +5,9 @@ import type { CandidateDetail, CandidateIdentity, ResumeMetadata, TaskDetail } f
 import type { MessageKey } from '../../shared/i18n'
 
 export const applicationStatusLabels = {
-  received: 'applicationReceived', underReview: 'applicationReview', closed: 'applicationReview',
-  interviewRequested: 'workflowInterviewRequested', interviewScheduled: 'workflowInterviewScheduled',
-  accepted: 'workflowAccepted', notSelected: 'workflowNotSelected',
+  received: 'applicationStatusReceived', underReview: 'applicationStatusUnderReview', closed: 'applicationStatusClosed',
+  interviewRequested: 'applicationStatusInterviewRequested', interviewScheduled: 'applicationStatusInterviewScheduled',
+  accepted: 'applicationStatusAccepted', notSelected: 'applicationStatusRejected',
 } satisfies Record<NonNullable<Application['status']>, MessageKey>
 
 export function buildProfile(snapshot: DashboardSnapshot, candidateId: string, applicationId: string | null) {
@@ -39,7 +39,9 @@ export function displayCountryName(value: string | null | undefined, language: '
   }
 }
 
-type ProfileApplication = Omit<Application, 'resumeId' | 'submittedAt'> & { resumeId: ResumeId | null; submittedAt: string | null }
+type ProfileApplication = Omit<Application, 'resumeId' | 'submittedAt'> & {
+  resumeId: ResumeId | null; submittedAt: string | null; jobId?: string | null; jobTitle?: string | null
+}
 export type ProfileResume = Omit<ResumeMetadata, 'id' | 'contentAvailable'> & { id: ResumeId; extracted: ExtractedResume | null }
 interface ProfileEntry { application: ProfileApplication; resume: ProfileResume | null }
 export interface CandidateProfileData {

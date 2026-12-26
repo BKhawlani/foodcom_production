@@ -14,8 +14,10 @@ from starlette.background import BackgroundTask
 from app.config import get_settings
 from app.core import DB, ID_PATTERN, Problem, audit, envelope, filter_text, one, require_record, rows
 from app.database import now, session_factory
-from app.database_schema import (ai_jobs, application_documents, application_form_versions, application_responses,
-                                 applications, candidates, resume_extractions, resumes)
+from app.database_schema import (ai_jobs, application_documents, application_form_versions, application_forms,
+                                 application_responses, applications, candidates, jobs, resume_extractions, resumes)
+from app.modules.application_field_ids import PREFERRED_FIELD_ID, PREFERRED_FIELD_MAPPING
+from app.modules.recruitment.statuses import DATABASE_TO_CANDIDATE_STATUS, CandidateApplicationStatus
 from app.modules.files.storage import MAX_PDF, byte_range, open_object
 
 MAX_APPLICATION_DOCUMENT_BYTES = 10 * 1024 * 1024
@@ -25,7 +27,6 @@ router = APIRouter(prefix="/api/dashboard", tags=["Dashboard compatibility"])
 ID = Annotated[str, Path(pattern=ID_PATTERN)]
 States = Literal["pending", "processing", "retrying", "completed", "failed"]
 Providers = Literal["gemini", "nvidia", "unassigned"]
-CandidateApplicationStatus = Literal["received", "underReview", "closed", "interviewRequested", "interviewScheduled", "accepted", "notSelected"]
 Range = Literal["7", "30", "90", "all"]
 STATES = ["pending", "processing", "completed", "retrying", "failed"]
 PROVIDERS = ["gemini", "nvidia", "unassigned"]
@@ -53,10 +54,75 @@ def locale(value):
 
 
 def status(value):
-    return {"NEW": "received", "RECEIVED": "received", "UNDER_REVIEW": "underReview",
-            "CLOSED": "underReview", "INTERVIEW_REQUESTED": "interviewRequested",
-            "INTERVIEW_SCHEDULED": "interviewScheduled", "ACCEPTED": "accepted",
-            "NOT_SELECTED": "notSelected"}.get(value)
+    return DATABASE_TO_CANDIDATE_STATUS.get(value)
+
+
+def localized_field_label(value, language):
+    if isinstance(value, dict):
+        value = value.get(language) or value.get("en") or value.get("ar")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def configured_preferred_options(configuration, language, *, enabled_only):
+    if not isinstance(configuration, dict):
+        return {}
+    result = {}
+    sections = configuration.get("sections")
+    if not isinstance(sections, list):
+        return result
+    for section in sections:
+        if not isinstance(section, dict) or (enabled_only and section.get("enabled") is False):
+            continue
+        fields = section.get("fields")
+        if not isinstance(fields, list):
+            continue
+        for field in fields:
+            if not isinstance(field, dict) or not (
+                    field.get("id") == PREFERRED_FIELD_ID or field.get("mapping") == PREFERRED_FIELD_MAPPING):
+                continue
+            if enabled_only and field.get("enabled") is False:
+                continue
+            field_options = field.get("options")
+            if not isinstance(field_options, list):
+                return result
+            for option in field_options:
+                if not isinstance(option, dict) or (enabled_only and option.get("enabled") is False):
+                    continue
+                value = option.get("value")
+                if isinstance(value, str) and value:
+                    result[value] = localized_field_label(option.get("label"), language) or value
+            return result
+    return result
+
+
+def professional_field_options(db, language, as_of):
+    options = {}
+    published = one(db, select(application_forms.c.published_version_id).where(
+        application_forms.c.form_key == "candidate_application"))
+    if published and published["published_version_id"]:
+        current = one(db, select(application_form_versions.c.configuration).where(
+            application_form_versions.c.id == published["published_version_id"]))
+        if current:
+            options.update(configured_preferred_options(current["configuration"], language, enabled_only=True))
+
+    history = rows(db, select(
+        applications.c.preferred_field, application_responses.c.answers, application_form_versions.c.configuration,
+    ).select_from(applications.outerjoin(
+        application_responses, application_responses.c.application_id == applications.c.id,
+    ).outerjoin(
+        application_form_versions, application_form_versions.c.id == application_responses.c.form_version_id,
+    )).where(
+        applications.c.submitted_at <= as_of,
+    ).order_by(applications.c.submitted_at.desc(), applications.c.id))
+    for item in history:
+        answers = item["answers"] if isinstance(item["answers"], dict) else {}
+        value = item["preferred_field"] or answers.get(PREFERRED_FIELD_ID)
+        if not isinstance(value, str) or not value:
+            continue
+        historical = configured_preferred_options(item["configuration"], language, enabled_only=False)
+        options.setdefault(value, historical.get(value) or value)
+    return [{"value": value, "label": label} for value, label in sorted(
+        options.items(), key=lambda option: (option[1].casefold(), option[0]))]
 
 
 def last_for(table, resume_id):
@@ -107,8 +173,10 @@ def date_query(statement, column, sort_key):
 
 
 def app_history_for(db, candidate_id):
-    return rows(db, date_query(select(applications).where(applications.c.candidate_id == candidate_id),
-                               applications.c.submitted_at, applications.c.id))
+    statement = select(applications, jobs.c.title.label("job_title")).select_from(
+        applications.outerjoin(jobs, jobs.c.id == applications.c.job_id)
+    ).where(applications.c.candidate_id == candidate_id)
+    return rows(db, date_query(statement, applications.c.submitted_at, applications.c.id))
 
 
 def resume_summary(resume, extraction, task):
@@ -153,16 +221,21 @@ def candidate_list(request: Request, actor: Actor, db: DB,
                    page: Annotated[int, Query(ge=1, le=99999)] = 1, pageSize: Literal["10", "25", "50"] = "10",
                    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
                    field: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
-                   applicationStatus: CandidateApplicationStatus | None = None):
+                   applicationStatus: CandidateApplicationStatus | None = None,
+                   displayLocale: Literal["ar", "en"] = Query("en", alias="locale")):
     allow(actor, "ats.candidates.read", "ats.applications.read")
-    query_args(request, "page", "pageSize", "q", "field", "applicationStatus")
+    query_args(request, "page", "pageSize", "q", "field", "applicationStatus", "locale")
     as_of, size = now(), int(pageSize)
     latest = select(applications.c.id).where(
         applications.c.candidate_id == candidates.c.id, applications.c.submitted_at <= as_of,
     ).order_by(applications.c.submitted_at.desc(), applications.c.id).limit(1).correlate(candidates).scalar_subquery()
     current = applications.alias("current_application")
+    response_preferred_field = select(
+        application_responses.c.answers[PREFERRED_FIELD_ID].astext,
+    ).where(application_responses.c.application_id == current.c.id).scalar_subquery()
     stmt = select(candidates, current.c.id.label("app_id"), current.c.resume_id, current.c.preferred_field,
-                  current.c.submitted_at, current.c.submitted_identity, current.c.status, resumes.c.ai_waiting_at).select_from(candidates).outerjoin(
+                  response_preferred_field.label("response_preferred_field"), current.c.submitted_at,
+                  current.c.submitted_identity, current.c.status, resumes.c.ai_waiting_at).select_from(candidates).outerjoin(
         current, current.c.id == latest,
     ).outerjoin(resumes, resumes.c.id == current.c.resume_id)
     if q:
@@ -176,14 +249,18 @@ def candidate_list(request: Request, actor: Actor, db: DB,
         stmt = stmt.where(or_(filter_text([candidates.c.name, candidates.c.email, candidates.c.phone, candidates.c.city], term),
                               matching_reference))
     if field:
-        stmt = stmt.where(func.lower(current.c.preferred_field) == field.lower())
+        matching_professional_field = select(1).select_from(applications.outerjoin(
+            application_responses, application_responses.c.application_id == applications.c.id,
+        )).where(
+            applications.c.candidate_id == candidates.c.id,
+            or_(applications.c.preferred_field == field,
+                application_responses.c.answers[PREFERRED_FIELD_ID].astext == field),
+        ).exists()
+        stmt = stmt.where(matching_professional_field)
     if applicationStatus:
-        raw_statuses = {
-            "received": ("NEW", "RECEIVED"), "underReview": ("UNDER_REVIEW",), "closed": ("CLOSED",),
-            "interviewRequested": ("INTERVIEW_REQUESTED",), "interviewScheduled": ("INTERVIEW_SCHEDULED",),
-            "accepted": ("ACCEPTED",), "notSelected": ("NOT_SELECTED",),
-        }
-        stmt = stmt.where(current.c.status.in_(raw_statuses[applicationStatus]))
+        raw_statuses = tuple(raw for raw, public in DATABASE_TO_CANDIDATE_STATUS.items()
+                             if public == applicationStatus)
+        stmt = stmt.where(current.c.status.in_(raw_statuses))
     stmt = stmt.order_by(current.c.submitted_at.desc().nullslast(), candidates.c.id)
     total, entries = page_query(stmt, db, page, size)
     result = []
@@ -194,14 +271,16 @@ def candidate_list(request: Request, actor: Actor, db: DB,
         count = db.scalar(select(func.count()).select_from(applications).where(applications.c.candidate_id == row["id"]))
         result.append({
             **submitted(row), "id": row["id"], "language": None,
-            "currentTitle": data.get("current_job_title"), "preferredField": row["preferred_field"],
+            "currentTitle": data.get("current_job_title"),
+            "preferredField": row["preferred_field"] or row["response_preferred_field"],
             "yearsOfExperience": data.get("years_of_experience"), "education": data.get("highest_education"),
             "specialization": data.get("specialization"), "skills": data.get("skills"),
             "applicationCount": count, "latestApplicationId": row["app_id"], "resumeId": resume_id,
             "appliedAt": instant(row["submitted_at"]), "analysisStatus": state(extraction, task, row["ai_waiting_at"]),
             "applicationStatus": status(row["status"]) if row["app_id"] else None,
         })
-    return page_data(result, total, page, size, as_of)
+    return page_data(result, total, page, size, as_of,
+                     professionalFieldOptions=professional_field_options(db, displayLocale, as_of))
 
 
 @router.get("/candidates/facets", include_in_schema=False)
@@ -245,7 +324,8 @@ def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
                                       "downloadUrl": f"/api/dashboard/applications/{item['id']}/documents/{doc['id']}/content"
                                       if may_read_documents else None} for doc in docs]}
         history.append({"id": item["id"], "candidateId": candidate_id, "submittedAt": instant(item["submitted_at"]),
-                        "preferredField": item["preferred_field"], "status": status(item["status"]),
+                        "preferredField": item["preferred_field"], "jobId": item["job_id"], "jobTitle": item["job_title"],
+                        "status": status(item["status"]),
                         "resume": resume_summary(resume, extraction, task), "dynamicResponse": dynamic})
         if item is selected:
             selected_extraction = detail_extraction(extraction) if extraction else None

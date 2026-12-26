@@ -20,6 +20,7 @@ from app.database_schema import (
     candidate_accounts, candidate_application_documents, candidate_application_drafts,
     candidate_document_cleanup, candidate_notification_outbox, candidates, interviews, resumes,
 )
+from app.modules.application_field_ids import JOB_SELECTION_FIELD_ID, PREFERRED_FIELD_MAPPING
 from app.modules.candidate_applications import _draft, _field_map, _normalize_answers, _public_form
 from app.modules.files import storage
 from app.modules.identity.candidate_auth import Candidate
@@ -61,7 +62,7 @@ def queue_application_notification(db, application_id: str, event_type: str, ded
     preferred_position = None
     position = context["preferred_field"]
     for field_id, field in _field_map(context["configuration"]).items():
-        if field.get("mapping") == "application.preferred_field":
+        if field.get("mapping") == PREFERRED_FIELD_MAPPING:
             option = next((item for item in field.get("options", []) if item.get("value") == position), None)
             if option:
                 labels = option.get("label", {})
@@ -105,7 +106,7 @@ def _application_result(db, response: dict) -> dict:
     field_map = _field_map(config)
     preferred = None
     for field_id, field in field_map.items():
-        if field.get("mapping") == "application.preferred_field":
+        if field.get("mapping") == PREFERRED_FIELD_MAPPING:
             selected = answers.get(field_id)
             option = next((option for option in field.get("options", []) if option.get("value") == selected), None)
             if option:
@@ -195,7 +196,7 @@ def _required_errors(form: dict, answers: dict, docs: list[dict], intent_type: s
             # A specific vacancy comes from the immutable application intent; a general
             # application may omit a vacancy entirely. The legacy field is validated
             # separately and never replaces a specific intent.
-            if key == "job_selection":
+            if key == JOB_SELECTION_FIELD_ID:
                 continue
             missing = value is None or value == "" or value == [] or (field["type"] == "checkbox" and value is not True)
             if field.get("required") and missing:
@@ -280,7 +281,7 @@ def submit_application(db: DB, account: Candidate):
         mapping = field.get("mapping")
         if mapping and mapping.startswith("candidate."):
             canonical[mapping.split(".", 1)[1]] = value
-        elif mapping == "application.preferred_field" and isinstance(value, str) and value:
+        elif mapping == PREFERRED_FIELD_MAPPING and isinstance(value, str) and value:
             preferred_field = value
         elif mapping == "application.consent" and value is True:
             consent_at = now()

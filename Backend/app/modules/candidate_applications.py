@@ -26,6 +26,7 @@ from app.database_schema import (
     candidate_application_drafts, candidate_document_cleanup,
     resumes,
 )
+from app.modules.application_field_ids import JOB_SELECTION_FIELD_ID
 from app.modules.files import storage
 from app.modules.identity.access import limit, requester
 from app.modules.identity.candidate_auth import Candidate
@@ -190,7 +191,7 @@ def _normalize_answers(raw: dict, form: dict, intent_type: str, job_id: str | No
                 # The authoritative address is provided from the account, never persisted from client JSON.
                 raise Problem(422, "PROTECTED_FIELD")
             continue
-        if key == "job_selection":
+        if key == JOB_SELECTION_FIELD_ID:
             if intent_type == "job":
                 if value not in {None, "", job_id}:
                     raise Problem(422, "PROTECTED_FIELD")

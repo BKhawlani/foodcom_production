@@ -14,6 +14,7 @@ from app.database_schema import ai_jobs, application_history, applications, cand
 from app.modules.identity.access import Actor, Body, MutationReceipt, allow
 from app.modules.identity.admin import AdminEnvelope
 from app.modules.resume_ai.control import ACTIVE, attempts_used, available_queue_slots
+from app.modules.recruitment.statuses import ApplicationStatus
 
 router = APIRouter(prefix="/api/v1", tags=["Recruitment management"])
 ID = Annotated[str, Path(pattern=ID_PATTERN)]
@@ -47,8 +48,7 @@ class CandidatePatch(Body):
 
 
 class ApplicationChange(Body):
-    status: Literal["RECEIVED", "UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED",
-                    "ACCEPTED", "NOT_SELECTED", "CLOSED"] | None = None
+    status: ApplicationStatus | None = None
     notes: Annotated[str | None, Field(max_length=10000)] = None
 
 
@@ -91,8 +91,7 @@ class InterviewChange(Body):
 
 
 class ApplicationWorkflowChange(Body):
-    status: Literal["RECEIVED", "UNDER_REVIEW", "INTERVIEW_REQUESTED", "INTERVIEW_SCHEDULED",
-                    "ACCEPTED", "NOT_SELECTED", "CLOSED"]
+    status: ApplicationStatus
     notes: Annotated[str | None, Field(max_length=10000)] = None
     interview: InterviewChange | None = None
 

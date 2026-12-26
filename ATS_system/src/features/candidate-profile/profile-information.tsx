@@ -4,6 +4,7 @@ import { fieldGroup } from '../../domain/recruitment'
 import type { ApplicationId } from '../../domain/recruitment'
 import { formatDate, formatNumber, normalizeLanguage } from '../../shared/i18n'
 import type { MessageKey } from '../../shared/i18n'
+import { applicationFieldIdentifiers } from '../../domain/application-field-identifiers'
 import { fieldLabels } from '../../shared/i18n/recruitment-labels'
 import { Button } from '../../shared/ui/controls'
 import { DataTable, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '../../shared/ui/data-display'
@@ -30,7 +31,8 @@ export function CandidateInformation({ profile, selectApplication }: {
   const currentResponse = selected?.application.dynamicResponse
 
   return <>
-    {currentResponse ? <SubmittedResponse response={currentResponse} locale={language} email={submitted.email} unavailable={unavailable} /> :
+    {currentResponse ? <SubmittedResponse response={currentResponse} locale={language} email={submitted.email}
+      application={selected!.application} unavailable={unavailable} /> :
       <section className="profile-section">
         <header className="profile-section-head"><h3>{t('personalInformation')}</h3><span>{t('applicantSubmitted')}</span></header>
         {rows([
@@ -55,7 +57,8 @@ export function CandidateInformation({ profile, selectApplication }: {
           <TableCell>{applications.length > 1 ? <Button variant="ghost" aria-pressed={application.id === selected?.application.id}
             aria-label={t('viewApplication', { id: application.id })} onClick={() => selectApplication(application.id)}>
             <bdi>{application.id}</bdi></Button> : <bdi>{application.id}</bdi>}</TableCell>
-          <TableCell>{t(fieldLabels[fieldGroup(application.preferredField)])}</TableCell>
+          <TableCell>{applicationPreferredFieldLabel(application, language) ??
+            (application.preferredField ? t(fieldLabels[fieldGroup(application.preferredField)]) : t('unavailable'))}</TableCell>
           <TableCell>{application.status ? t(applicationStatusLabels[application.status]) : unavailable}</TableCell>
           <TableCell>{resume?.id === application.resumeId ? value(resume.fileName) : unavailable}</TableCell>
           <TableCell>{resume?.id === application.resumeId && resume.status ? <StatusIndicator status={resume.status} /> : unavailable}</TableCell>
@@ -142,8 +145,9 @@ function countryValue(text: string | null | undefined, language: 'ar' | 'en', un
   return name ? <bdi>{name}</bdi> : unavailable
 }
 
-function SubmittedResponse({ response, locale, email, unavailable }: {
+function SubmittedResponse({ response, locale, email, unavailable, application }: {
   response: DynamicResponse; locale: 'ar' | 'en'; email: string | null; unavailable: ReactNode
+  application: NonNullable<CandidateProfileData['selected']>['application']
 }) {
   const { t } = useTranslation()
   const sections = Array.isArray(response.configuration.sections) ? response.configuration.sections : []
@@ -154,18 +158,23 @@ function SubmittedResponse({ response, locale, email, unavailable }: {
   }
   const fieldValue = (field: Record<string, unknown>): ReactNode => {
     if (field.key === 'verified_email') return email ? <bdi dir="ltr">{email}</bdi> : ''
-    const value = response.answers[String(field.id)]
+    const fieldId = String(field.id)
+    const isPreferredField = fieldId === applicationFieldIdentifiers.preferredProfessionalField ||
+      field.mapping === applicationFieldIdentifiers.preferredProfessionalFieldMapping
+    const isJobSelection = fieldId === applicationFieldIdentifiers.selectedJobVacancy
+    const value = response.answers[fieldId] ?? (isPreferredField ? application.preferredField : undefined)
     if (field.type === 'file') return ''
     const countryField = field.type === 'country' || field.type === 'nationality' || field.mapping === 'candidate.country' || field.mapping === 'candidate.nationality'
     if (['select', 'radio', 'multi_select'].includes(String(field.type))) {
       const options = Array.isArray(field.options) ? field.options : []
-      const values = Array.isArray(value) ? value : [value]
+      const values = isJobSelection && application.jobTitle ? [value ?? application.jobId] : Array.isArray(value) ? value : [value]
       const rendered = values.filter((item) => item != null && item !== '').map((item) => {
         const option = options.find(candidate => candidate && typeof candidate === 'object' && (candidate as Record<string, unknown>).value === item) as Record<string, unknown> | undefined
-        return option ? label(option.label) : t('unavailable')
+        return option ? label(option.label) : isJobSelection && application.jobTitle ? application.jobTitle : t('unavailable')
       }).filter(Boolean)
       return rendered.length ? <bdi>{rendered.join(', ')}</bdi> : ''
     }
+    if (isJobSelection && application.jobTitle) return <bdi>{application.jobTitle}</bdi>
     if (countryField) {
       if (typeof value !== 'string') return ''
       const country = displayCountryName(value, locale)
@@ -173,6 +182,12 @@ function SubmittedResponse({ response, locale, email, unavailable }: {
     }
     if (typeof value === 'boolean') return value ? t('yes') : t('no')
     if (Array.isArray(value)) return value.length ? <bdi>{value.map(String).join(', ')}</bdi> : ''
+    if (fieldId === applicationFieldIdentifiers.totalProfessionalExperience) {
+      const years = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN
+      return Number.isFinite(years) && years >= 0
+        ? t('yearsUnit', { years: formatNumber(years, locale) })
+        : typeof value === 'string' && value.trim() ? <bdi>{value}</bdi> : ''
+    }
     if (typeof value === 'number') return formatNumber(value, locale)
     if (typeof value !== 'string' || !value.trim()) return ''
     if (field.type === 'date' && /^\d{4}-\d{2}-\d{2}$/u.test(value)) {
@@ -201,7 +216,7 @@ function SubmittedResponse({ response, locale, email, unavailable }: {
       })
       if (!visible.length) return null
       return <section className="profile-section" key={String(block.id ?? sectionIndex)}>
-        <h3 className="profile-submitted-section-title">{label(block.title)}</h3>
+        <header className="profile-section-head"><h3>{label(block.title)}</h3><span>{t('applicantSubmitted')}</span></header>
         {label(block.description) && <p className="profile-section-description">{label(block.description)}</p>}
         <dl className="profile-facts">
           {visible.map(({ item, value }, fieldIndex) => <div key={String(item.id ?? fieldIndex)}>
@@ -211,4 +226,22 @@ function SubmittedResponse({ response, locale, email, unavailable }: {
       </section>
     })}
   </>
+}
+
+function applicationPreferredFieldLabel(application: NonNullable<CandidateProfileData['applications'][number]['application']>, locale: 'ar' | 'en') {
+  const response = application.dynamicResponse
+  const configured = response?.configuration.sections?.flatMap((section) => Array.isArray(section.fields) ? section.fields : [])
+    .find((field) => field && typeof field === 'object' &&
+      (String((field as Record<string, unknown>).id) === applicationFieldIdentifiers.preferredProfessionalField ||
+       (field as Record<string, unknown>).mapping === applicationFieldIdentifiers.preferredProfessionalFieldMapping)) as Record<string, unknown> | undefined
+  if (!configured) return null
+  const value = response?.answers[String(configured.id)] ?? application.preferredField
+  if (typeof value !== 'string' || !value) return null
+  const options = Array.isArray(configured.options) ? configured.options : []
+  const option = options.find((candidate) => candidate && typeof candidate === 'object' &&
+    (candidate as Record<string, unknown>).value === value) as Record<string, unknown> | undefined
+  if (!option) return null
+  const localized = option.label && typeof option.label === 'object' ? option.label as Record<string, unknown> : {}
+  return typeof localized[locale] === 'string' ? localized[locale] as string :
+    typeof localized.en === 'string' ? localized.en as string : typeof localized.ar === 'string' ? localized.ar as string : null
 }

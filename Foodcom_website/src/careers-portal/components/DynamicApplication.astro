@@ -71,7 +71,8 @@ const copy = applicationCopy[locale];
   type Answers = Record<string, Answer>;
   type FieldIssue = { code: string; value?: string | number };
   const root = document.querySelector<HTMLElement>("[data-application-root]");
-  const locale = (root?.dataset.locale ?? "ar") as Locale;
+  if (!root) throw new Error("Candidate application root is unavailable.");
+  const locale = (root.dataset.locale ?? "ar") as Locale;
   const copy = applicationCopy[locale];
   const status = root?.querySelector<HTMLElement>("[data-application-status]");
   const error = root?.querySelector<HTMLElement>("[data-application-error]");
@@ -224,7 +225,7 @@ const copy = applicationCopy[locale];
   confirmDialog?.addEventListener("cancel", (event) => { event.preventDefault(); if (!activeConfirmation?.busy) closeConfirmation(false); });
   confirmDialog?.addEventListener("click", (event) => { if (event.target === confirmDialog && !activeConfirmation?.busy) closeConfirmation(false); });
 
-  const privacyCopy = locale === "ar" ? {
+  const privacyCopy: { title: string; sections: readonly (readonly [string, string])[]; closing: string } = locale === "ar" ? {
     title: "إشعار الخصوصية وحماية البيانات الشخصية",
     sections: [
       ["استخدام البيانات الشخصية", "تُستخدم المعلومات والمستندات التي تقدمونها لأغراض التوظيف، بما في ذلك دراسة طلبات التوظيف، وتقييم المؤهلات والخبرات المهنية، وتحليل السير الذاتية، والتواصل مع المتقدمين، وتنظيم المقابلات واستكمال إجراءات التوظيف."],
@@ -325,6 +326,11 @@ const copy = applicationCopy[locale];
     return value[locale]?.trim() || value.ar?.trim() || value.en?.trim() || "";
   }
 
+  function controlDirection(field: PublishedField): "ltr" | "rtl" {
+    if (["email", "phone", "number", "date"].includes(field.type)) return "ltr";
+    return locale === "ar" ? "rtl" : "ltr";
+  }
+
   function format(template: string, value: string | number) {
     return template.replace("{min}", String(value)).replace("{max}", String(value));
   }
@@ -421,13 +427,17 @@ const copy = applicationCopy[locale];
     }
   }
 
-  function description(field: PublishedField, control: HTMLElement) {
+  function description(field: PublishedField, control: HTMLElement, relatedControl?: HTMLElement) {
     const help = textFor(field.helpText, locale);
     if (!help) return;
     const helpText = document.createElement("small");
     helpText.id = `application-help-${field.id}`;
     helpText.textContent = help;
-    control.setAttribute("aria-describedby", helpText.id);
+    for (const target of relatedControl ? [control, relatedControl] : [control]) {
+      const describedBy = new Set((target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
+      describedBy.add(helpText.id);
+      target.setAttribute("aria-describedby", [...describedBy].join(" "));
+    }
     return helpText;
   }
 
@@ -449,22 +459,25 @@ const copy = applicationCopy[locale];
       : optionsFor(field);
     const multiple = field.type === "multi_select";
     const host = document.createElement("div"); host.className = "portal-select";
+    host.dir = locale === "ar" ? "rtl" : "ltr";
     const input = document.createElement("input"); input.type = "search"; input.autocomplete = "off";
     input.className = "portal-application-input portal-select__input"; input.id = `application-field-${field.id}`;
     input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-haspopup", "listbox"); input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-controls", `application-options-${field.id}`); input.setAttribute("aria-required", String(field.required));
-    input.setAttribute("aria-label", textFor(field.label, locale)); input.dir = "auto";
-    input.placeholder = copy.searchOptions;
+    input.setAttribute("aria-label", textFor(field.label, locale)); input.dir = locale === "ar" ? "rtl" : "ltr";
+    input.placeholder = copy.selectOption;
     const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "portal-select__toggle";
     toggle.setAttribute("aria-label", locale === "ar" ? "عرض الخيارات" : "Show options");
     toggle.setAttribute("aria-expanded", "false");
     toggle.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 5.75 4.5 4.5 4.5-4.5"/></svg>';
     const panel = document.createElement("div"); panel.className = "portal-select__panel";
+    panel.dir = locale === "ar" ? "rtl" : "ltr";
     panel.id = `application-options-${field.id}`; panel.setAttribute("role", "listbox"); panel.hidden = true;
     if (multiple) panel.setAttribute("aria-multiselectable", "true");
     const selected = new Set<string>(multiple && Array.isArray(initial) ? initial : !multiple && typeof initial === "string" && initial ? [initial] : []);
     const picked = document.createElement("div"); picked.className = "portal-select__picked"; picked.hidden = !multiple;
+    picked.dir = locale === "ar" ? "rtl" : "ltr";
     let activeIndex = -1;
     let open = false;
     const labelFor = (option: PublishedOption) => textFor(option.label, locale);
@@ -473,6 +486,7 @@ const copy = applicationCopy[locale];
       for (const value of selected) {
         const option = options.find((item) => item.value === value); if (!option) continue;
         const tag = document.createElement("span"); tag.className = "portal-select__tag";
+        tag.dir = locale === "ar" ? "rtl" : "ltr";
         const name = document.createElement("span"); name.textContent = labelFor(option);
         const remove = document.createElement("button"); remove.type = "button";
         remove.setAttribute("aria-label", `${locale === "ar" ? "إزالة" : "Remove"} ${labelFor(option)}`); remove.textContent = "×";
@@ -481,7 +495,9 @@ const copy = applicationCopy[locale];
     };
     const close = () => {
       open = false; panel.hidden = true; panel.replaceChildren(); input.setAttribute("aria-expanded", "false");
-      toggle.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); input.value = multiple ? "" : labelFor(options.find((option) => selected.has(option.value)) ?? { value: "", label: {} });
+      toggle.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant");
+      input.value = multiple ? "" : labelFor(options.find((option) => selected.has(option.value)) ?? { value: "", label: {} });
+      input.placeholder = copy.selectOption;
     };
     const renderOptions = () => {
       panel.replaceChildren();
@@ -494,14 +510,14 @@ const copy = applicationCopy[locale];
       matches.forEach((option, index) => {
         const item = document.createElement("div"); item.className = "portal-select__option";
         item.id = `application-option-${field.id}-${index}`; item.setAttribute("role", "option"); item.setAttribute("aria-selected", String(selected.has(option.value)));
-        item.textContent = labelFor(option); item.dir = "auto";
+        item.textContent = labelFor(option); item.dir = locale === "ar" ? "rtl" : "ltr";
         if (index === activeIndex) { item.dataset.active = "true"; input.setAttribute("aria-activedescendant", item.id); }
         item.addEventListener("pointerdown", (event) => event.preventDefault());
         item.addEventListener("click", () => choose(option, multiple)); panel.append(item);
       });
     };
     const show = () => {
-      if (open) return; open = true; activeIndex = 0; input.value = "";
+      if (open) return; open = true; activeIndex = 0; input.value = ""; input.placeholder = copy.searchOptions;
       panel.hidden = false; input.setAttribute("aria-expanded", "true"); toggle.setAttribute("aria-expanded", "true"); renderOptions();
     };
     function choose(option: PublishedOption, keepOpen: boolean) {
@@ -516,6 +532,7 @@ const copy = applicationCopy[locale];
       else { close(); }
     }
     input.value = multiple ? "" : labelFor(options.find((option) => selected.has(option.value)) ?? { value: "", label: {} });
+    input.placeholder = copy.selectOption;
     refreshPicked();
     input.addEventListener("click", show);
     input.addEventListener("input", () => { if (!open) show(); renderOptions(); });
@@ -620,6 +637,7 @@ const copy = applicationCopy[locale];
   function renderField(field: PublishedField) {
     const wrapper = document.createElement("div");
     wrapper.className = "portal-application-field";
+    wrapper.dir = locale === "ar" ? "rtl" : "ltr";
     wrapper.dataset.fieldKey = field.key;
     const label = document.createElement("label");
     label.className = "portal-application-label";
@@ -645,7 +663,7 @@ const copy = applicationCopy[locale];
       input.readOnly = true;
       input.value = selectedJob.title;
       input.className = "portal-application-input";
-      input.dir = "auto";
+      input.dir = locale === "ar" ? "rtl" : "ltr";
       label.htmlFor = `application-field-${field.id}`;
       input.id = label.htmlFor;
       control = input;
@@ -663,6 +681,7 @@ const copy = applicationCopy[locale];
       label.htmlFor = input.id;
       const uploadArea = document.createElement("div"); uploadArea.className = "portal-upload-area";
       uploadArea.tabIndex = 0; uploadArea.setAttribute("role", "group");
+      uploadArea.setAttribute("aria-label", textFor(field.label, locale));
       const uploadIcon = document.createElement("span"); uploadIcon.className = "portal-upload-area__icon"; uploadIcon.setAttribute("aria-hidden", "true");
       uploadIcon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v5h14v-5"/></svg>';
       const uploadHint = document.createElement("span"); uploadHint.textContent = copy.dropFile;
@@ -690,7 +709,7 @@ const copy = applicationCopy[locale];
       fileDescription(field, wrapper);
       renderDocumentList(field, list, uploadStatus, input);
       wrapper.append(list, uploadStatus);
-      const help = description(field, input);
+      const help = description(field, input, uploadArea);
       if (help) wrapper.append(help);
       const uploadError = document.createElement("p"); uploadError.className = "portal-application-field-error";
       uploadError.id = `application-error-${field.id}`; uploadError.setAttribute("aria-live", "polite"); wrapper.append(uploadError);
@@ -725,6 +744,7 @@ const copy = applicationCopy[locale];
       for (const option of optionsFor(field)) {
         const optionLabel = document.createElement("label");
         optionLabel.className = "portal-application-choice";
+        optionLabel.dir = locale === "ar" ? "rtl" : "ltr";
         const input = document.createElement("input");
         input.type = field.type === "radio" ? "radio" : "checkbox";
         input.name = `application-field-${field.id}`;
@@ -756,7 +776,7 @@ const copy = applicationCopy[locale];
       }
       input.className = "portal-application-input";
       input.id = `application-field-${field.id}`;
-      input.dir = "auto";
+      input.dir = controlDirection(field);
       input.placeholder = localized(field.placeholder);
       if (typeof value === "string" || typeof value === "number") input.value = String(value);
       if (typeof field.validation.minLength === "number") input.minLength = field.validation.minLength;

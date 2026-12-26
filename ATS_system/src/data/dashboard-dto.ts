@@ -3,7 +3,7 @@ import type { AIProvider, ExtractedResume, ResumeStatus } from '../domain/recrui
 export type Locale = 'ar' | 'en'
 export interface PageQuery { page: number; pageSize: 10 | 25 | 50; q?: string; field?: string }
 export type CandidateApplicationStatus = 'received' | 'underReview' | 'closed' | 'interviewRequested' | 'interviewScheduled' | 'accepted' | 'notSelected'
-export interface CandidateQuery extends PageQuery { applicationStatus?: CandidateApplicationStatus }
+export interface CandidateQuery extends PageQuery { applicationStatus?: CandidateApplicationStatus; locale?: Locale }
 export interface TaskQuery extends PageQuery { status?: ResumeStatus; provider?: AIProvider | 'unassigned' }
 export type OverviewRange = '7' | '30' | '90' | 'all'
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number; totalPages: number; asOf: string | null }
@@ -46,6 +46,8 @@ export interface ApplicationSummary {
   candidateId: string
   submittedAt: string | null
   preferredField: string | null
+  jobId: string | null
+  jobTitle: string | null
   status: 'received' | 'underReview' | 'closed' | 'interviewRequested' | 'interviewScheduled' | 'accepted' | 'notSelected' | null
   dynamicResponse?: {
     reference: string; formVersion: number; submittedAt: string | null;

@@ -92,6 +92,7 @@ const candidate = z.object({
   latestApplicationId: id.nullable(), resumeId: id.nullable(), appliedAt: timestamp, analysisStatus: status,
   applicationStatus: z.enum(['received', 'underReview', 'closed', 'interviewRequested', 'interviewScheduled', 'accepted', 'notSelected']).nullable(),
 })
+const professionalFieldOption = z.object({ value: z.string().min(1), label: z.string().min(1) })
 const task = z.object({
   id, resumeId: id.nullable(), candidateId: id.nullable(), candidateName: text, candidateLanguage: locale,
   applicationId: id.nullable(), status, provider, attempts: count, queuedAt: timestamp, startedAt: timestamp,
@@ -101,7 +102,7 @@ const resume = z.object({
   id, fileName: text, language: locale, status, provider, analyzedAt: timestamp, contentAvailable: z.boolean().nullable(),
 })
 const application = z.object({
-  id, candidateId: id, submittedAt: timestamp, preferredField: text,
+  id, candidateId: id, submittedAt: timestamp, preferredField: text, jobId: id.nullable(), jobTitle: text,
   status: z.enum(['received', 'underReview', 'closed', 'interviewRequested', 'interviewScheduled', 'accepted', 'notSelected']).nullable(),
   resume: resume.nullable(), dynamicResponse: z.object({
     reference: z.string(), formVersion: integer, submittedAt: timestamp, answers: z.record(z.string(), z.unknown()),
@@ -139,7 +140,7 @@ const page = <T extends z.ZodType>(item: T) => z.object({
 })
 const pageMatches = (data: Page<unknown>, requested: PageQuery) =>
   data.page === requested.page && data.pageSize === requested.pageSize && data.items.length <= data.pageSize && data.items.length <= data.total
-const candidatePage = page(candidate)
+const candidatePage = page(candidate).extend({ professionalFieldOptions: z.array(professionalFieldOption) })
 const taskPage = page(task).extend({ statusCounts, providerCounts })
 
 export const httpDashboard = {

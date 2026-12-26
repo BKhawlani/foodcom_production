@@ -6,6 +6,7 @@ import { fieldGroup } from '../../domain/recruitment'
 import { formatDate, formatNumber } from '../../shared/i18n'
 import type { AppLanguage, MessageKey } from '../../shared/i18n'
 import { fieldLabels, statusLabels } from '../../shared/i18n/recruitment-labels'
+import { applicationStatusLabels } from '../candidate-profile/profile-model'
 import { StatusIndicator } from '../../shared/ui/feedback'
 import type { CandidateRow } from './candidate-model'
 
@@ -74,12 +75,6 @@ export function saveColumnPreferences(preferences: ColumnPreferences) {
 
 const helper = createColumnHelper<CandidateRow>()
 
-const applicationStatusLabels = {
-  received: 'applicationStatusReceived', underReview: 'applicationStatusUnderReview', closed: 'applicationStatusClosed',
-  interviewRequested: 'applicationStatusInterviewRequested', interviewScheduled: 'applicationStatusInterviewScheduled',
-  accepted: 'applicationStatusAccepted', notSelected: 'applicationStatusRejected',
-} satisfies Record<NonNullable<CandidateRow['applicationStatus']>, MessageKey>
-
 export function createCandidateColumns(t: TFunction, language: AppLanguage, beforeProfile: () => void) {
   const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' })
   const column = (id: CandidateColumn) => ({ id, header: t(columnDefinitions[id].label), size: columnDefinitions[id].size })
@@ -114,7 +109,7 @@ export function createCandidateColumns(t: TFunction, language: AppLanguage, befo
       },
     }),
     textColumn('title', (row) => row.title, 'resume'),
-    helper.accessor((row) => row.preferredField ? t(fieldLabels[fieldGroup(row.preferredField)]) : undefined, {
+    helper.accessor((row) => row.preferredFieldLabel ?? (row.preferredField ? t(fieldLabels[fieldGroup(row.preferredField)]) : undefined), {
       ...column('field'), sortUndefined: 'last',
       sortingFn: (a, b, id) => collator.compare(a.getValue(id), b.getValue(id)),
       cell: ({ getValue }) => getValue() ?? t('fieldUnspecified'),

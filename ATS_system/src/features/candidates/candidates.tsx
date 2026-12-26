@@ -10,11 +10,8 @@ import type { CandidateApplicationStatus } from '../../data/dashboard-dto'
 import { useDashboardSnapshot } from '../../data/use-dashboard-snapshot'
 import { httpDashboard, apiMode, backendMode } from '../../data/http-dashboard'
 import { reportingDay } from '../../shared/reporting-date'
-import { professionalFields } from '../../domain/recruitment'
 import type { CandidateId } from '../../domain/recruitment'
-import { fieldLabels } from '../../shared/i18n/recruitment-labels'
 import { formatNumber, normalizeLanguage } from '../../shared/i18n'
-import type { MessageKey } from '../../shared/i18n'
 import { Button, SearchInput, Select } from '../../shared/ui/controls'
 import { DataTable, Pagination, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '../../shared/ui/data-display'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/feedback'
@@ -23,15 +20,14 @@ import { createCandidateColumns, readColumnPreferences, saveColumnPreferences } 
 import { ActiveCandidateFilters, CandidateFilterControl } from './candidate-filters'
 import { buildCandidateRows, clearCandidateFilter, emptyFilters, filterCandidateRows } from './candidate-model'
 import type { CandidateRow } from './candidate-model'
+import { applicationStatusLabels } from '../candidate-profile/profile-model'
 import { useCandidatesView } from './candidates-state'
 import './candidates.css'
 
 const noRows: CandidateRow[] = []
-const applicationStatusOptions: Array<{ value: CandidateApplicationStatus; label: MessageKey }> = [
-  { value: 'interviewRequested', label: 'applicationStatusInterviewRequested' },
-  { value: 'accepted', label: 'applicationStatusAccepted' },
-  { value: 'notSelected', label: 'applicationStatusRejected' },
-]
+const applicationStatusOptions = Object.entries(applicationStatusLabels).map(([value, label]) => ({
+  value: value as CandidateApplicationStatus, label,
+}))
 
 function RowCheckbox({ label, checked, mixed = false, onChange }: {
   label: string; checked: boolean; mixed?: boolean; onChange: ChangeEventHandler<HTMLInputElement>
@@ -58,6 +54,7 @@ export default function Candidates() {
   const [field, setField] = useState('')
   const requestPage = { page: view.pagination.pageIndex + 1,
     pageSize: pageSizes.find((size) => size === view.pagination.pageSize) ?? 10, q: search.trim().slice(0, 200) || undefined,
+    locale: language,
     applicationStatus: view.applicationStatus || undefined,
     ...(backendMode && field ? { field } : {}) }
   const remote = useQuery({ queryKey: ['api', 'candidates', requestPage], enabled: apiMode, retry: false, placeholderData: keepPreviousData,
@@ -69,7 +66,9 @@ export default function Candidates() {
     } }, resume: row.resumeId ? { status: row.analysisStatus, language: null } : null,
     applicationId: row.latestApplicationId, appliedAt: row.appliedAt, appliedDay: row.appliedAt ? reportingDay(row.appliedAt) : null,
     applicationCount: row.applicationCount, applicationStatus: row.applicationStatus,
-    preferredField: row.preferredField, title: row.currentTitle,
+    preferredField: row.preferredField,
+    preferredFieldLabel: remote.data?.professionalFieldOptions.find((option) => option.value === row.preferredField)?.label ?? null,
+    title: row.currentTitle,
     experience: row.yearsOfExperience, education: row.education, specialization: row.specialization, skills: row.skills ?? [],
   })) ?? noRows : local.data ? buildCandidateRows(local.data) : noRows, [local.data, remote.data])
   const [preferences, setPreferences] = useState(readColumnPreferences)
@@ -204,7 +203,8 @@ export default function Candidates() {
             {backendMode && <Select label={t('backendField')} value={field} onChange={event => {
               setField(event.currentTarget.value)
               update(current => ({ ...current, pagination: { ...current.pagination, pageIndex: 0 } }))
-            }}><option value="">{t('allFields')}</option>{professionalFields.map(value => <option key={value} value={value}>{t(fieldLabels[value])}</option>)}</Select>}
+            }}><option value="">{t('allFields')}</option>{remote.data?.professionalFieldOptions.map(({ value, label }) =>
+              <option key={value} value={value}>{label}</option>)}</Select>}
             {backendMode && <Select label={t('applicationStatusFilter')} value={view.applicationStatus} onChange={event => {
               const value = event.currentTarget.value as CandidateApplicationStatus | ''
               update(current => ({ ...current, applicationStatus: value, pagination: { ...current.pagination, pageIndex: 0 } }))

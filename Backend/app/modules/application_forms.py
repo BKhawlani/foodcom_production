@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 from app.core import DB, Problem, advisory, audit, envelope, one, rows
 from app.database import new_id, now
 from app.database_schema import application_form_versions, application_forms, users
+from app.modules.application_field_ids import JOB_SELECTION_FIELD_ID, PREFERRED_FIELD_ID, PREFERRED_FIELD_MAPPING
 from app.modules.identity.access import Body, need
 from app.modules.identity.candidate_auth import Candidate
 
@@ -42,7 +43,7 @@ MAPPINGS = {
     "candidate.country",
     "candidate.city",
     "application.job_id",
-    "application.preferred_field",
+    PREFERRED_FIELD_MAPPING,
     "application.resume_id",
     "application.consent",
 }
@@ -147,7 +148,7 @@ def initial_configuration() -> dict[str, Any]:
                 ),
                 [
                     field(
-                        "job_selection",
+                        JOB_SELECTION_FIELD_ID,
                         "select",
                         _localized("Position", "الوظيفة", "Pozisyon", "Posisi"),
                         "application.job_id",
@@ -164,7 +165,7 @@ def initial_configuration() -> dict[str, Any]:
                         ],
                     ),
                     field(
-                        "preferred_field",
+                        PREFERRED_FIELD_ID,
                         "select",
                         _localized(
                             "Preferred professional field",
@@ -172,7 +173,7 @@ def initial_configuration() -> dict[str, Any]:
                             "Tercih edilen meslek alanı",
                             "Bidang profesional pilihan",
                         ),
-                        "application.preferred_field",
+                        PREFERRED_FIELD_MAPPING,
                         required=False,
                         options=[],
                     ),
