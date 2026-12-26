@@ -47,6 +47,7 @@ export function displayCountryName(value: string | null | undefined, language: '
 
 type ProfileApplication = Omit<Application, 'resumeId' | 'submittedAt'> & {
   resumeId: ResumeId | null; submittedAt: string | null; jobId?: string | null; jobTitle?: string | null
+  yearsOfExperience?: number | string | null
 }
 export type ProfileResume = Omit<ResumeMetadata, 'id' | 'contentAvailable'> & { id: ResumeId; extracted: ExtractedResume | null }
 interface ProfileEntry { application: ProfileApplication; resume: ProfileResume | null }

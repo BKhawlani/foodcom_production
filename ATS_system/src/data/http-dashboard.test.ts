@@ -25,7 +25,7 @@ it('rejects a successful HTTP response containing the wrong scoped candidate', a
     extraction: null, analysis: null, navigation: null,
   } }))
   vi.stubGlobal('fetch', request)
-  const read = httpDashboard.candidate('candidate-2', null, new AbortController().signal)
+  const read = httpDashboard.candidate('candidate-2', null, 'en', new AbortController().signal)
   await expect(read).rejects.toBeInstanceOf(DashboardApiError)
   await expect(read).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE' })
 })
