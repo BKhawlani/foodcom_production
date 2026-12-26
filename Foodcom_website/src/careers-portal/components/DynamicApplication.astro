@@ -768,6 +768,7 @@ const copy = applicationCopy[locale];
       wrapper.append(group);
     } else {
       const input = field.type === "long_text" ? document.createElement("textarea") : document.createElement("input");
+      let datePlaceholder: HTMLSpanElement | null = null;
       if (input instanceof HTMLInputElement) {
         input.type = field.type === "email" ? "email" : field.type === "phone" ? "tel" : field.type === "number" ? "number" : field.type === "date" ? "date" : "text";
         if (field.type === "number") input.step = "any";
@@ -782,16 +783,42 @@ const copy = applicationCopy[locale];
       if (field.type === "date") input.lang = locale;
       input.placeholder = localized(field.placeholder);
       if (typeof value === "string" || typeof value === "number") input.value = String(value);
+      let inputContainer: HTMLElement = input;
+      if (field.type === "date" && input instanceof HTMLInputElement) {
+        input.classList.add("portal-date-input");
+        input.dataset.dateEmpty = String(input.value === "");
+        const dateControl = document.createElement("span");
+        dateControl.className = "portal-date-control";
+        datePlaceholder = document.createElement("span");
+        datePlaceholder.className = "portal-date-placeholder";
+        datePlaceholder.dir = locale === "ar" ? "rtl" : "ltr";
+        datePlaceholder.lang = locale;
+        datePlaceholder.setAttribute("aria-hidden", "true");
+        datePlaceholder.textContent = locale === "ar" ? "يوم/شهر/سنة" : "DD/MM/YYYY";
+        datePlaceholder.hidden = input.value !== "";
+        dateControl.append(input, datePlaceholder);
+        inputContainer = dateControl;
+      }
       if (typeof field.validation.minLength === "number") input.minLength = field.validation.minLength;
       if (typeof field.validation.maxLength === "number") input.maxLength = field.validation.maxLength;
       label.htmlFor = input.id;
       control = input;
       input.addEventListener("input", () => {
+        if (input instanceof HTMLInputElement && field.type === "date") {
+          input.dataset.dateEmpty = String(input.value === "");
+          if (datePlaceholder) datePlaceholder.hidden = input.value !== "";
+        }
         const value: Answer = field.type === "number" && input.value !== "" ? Number(input.value) : input.value;
         setAnswer(field, value);
         setError(field, input, validate(field, value));
       });
-      wrapper.append(label, input);
+      if (input instanceof HTMLInputElement && field.type === "date") {
+        input.addEventListener("change", () => {
+          input.dataset.dateEmpty = String(input.value === "");
+          if (datePlaceholder) datePlaceholder.hidden = input.value !== "";
+        });
+      }
+      wrapper.append(label, inputContainer);
     }
     control.setAttribute("aria-required", String(field.required));
     const help = description(field, control);

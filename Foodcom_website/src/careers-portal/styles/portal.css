@@ -168,12 +168,19 @@
 .portal-application-input { box-sizing: border-box; direction: inherit; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-block-size: 3rem; padding: .65rem .8rem; border: 1px solid var(--color-border-decorative); border-radius: .2rem; color: var(--color-text-primary); background: var(--color-background-white); font: inherit; text-align: start; }
 .portal-application-input[dir="rtl"] { direction: rtl; text-align: right; }
 .portal-application-input[dir="ltr"] { direction: ltr; text-align: left; }
-.portal-application-input[type="date"] { box-sizing: border-box; inline-size: 100%; width: 100%; min-inline-size: 0; min-width: 0; max-inline-size: 100%; max-width: 100%; block-size: 3rem; min-block-size: 3rem; max-block-size: 3rem; padding: .65rem .8rem; }
+.portal-date-control { position: relative; display: block; box-sizing: border-box; inline-size: 100%; width: 100%; min-inline-size: 0; min-width: 0; max-inline-size: 100%; max-width: 100%; }
+.portal-application-input[type="date"].portal-date-input { display: block; box-sizing: border-box; appearance: auto; -webkit-appearance: auto; inline-size: 100%; width: 100%; min-inline-size: 0; min-width: 0; max-inline-size: 100%; max-width: 100%; block-size: 3rem; height: 3rem; min-block-size: 3rem; min-height: 3rem; max-block-size: 3rem; max-height: 3rem; margin: 0; padding: .65rem .8rem; }
 .portal-application-input[type="date"][dir="rtl"] { direction: rtl; text-align: right; unicode-bidi: isolate; }
 .portal-application-input[type="date"][dir="ltr"] { direction: ltr; text-align: left; unicode-bidi: isolate; }
+.portal-application-input[type="date"].portal-date-input[data-date-empty="true"] { color: transparent; }
 .portal-application-input[type="date"]::-webkit-datetime-edit,
-.portal-application-input[type="date"]::-webkit-date-and-time-value { direction: inherit; text-align: inherit; unicode-bidi: isolate; }
+.portal-application-input[type="date"]::-webkit-date-and-time-value { min-inline-size: 0; min-width: 0; direction: inherit; text-align: inherit; unicode-bidi: isolate; }
+.portal-application-input[type="date"].portal-date-input[data-date-empty="true"]::-webkit-datetime-edit { color: transparent; }
 .portal-application-input[type="date"]::-webkit-datetime-edit-fields-wrapper { direction: inherit; }
+.portal-date-placeholder { position: absolute; inset-block: 1px; inset-inline-start: .8rem; inset-inline-end: 2.65rem; display: flex; align-items: center; min-inline-size: 0; overflow: hidden; color: var(--color-text-secondary); font: inherit; line-height: normal; pointer-events: none; unicode-bidi: isolate; white-space: nowrap; }
+.portal-date-placeholder[dir="rtl"] { direction: rtl; text-align: right; }
+.portal-date-placeholder[dir="ltr"] { direction: ltr; text-align: left; }
+.portal-date-placeholder[hidden] { display: none; }
 .portal-application-input::placeholder { color: var(--color-text-secondary); opacity: 1; text-align: inherit; }
 .portal-application-input[dir="rtl"]::placeholder { direction: rtl; text-align: right; }
 .portal-application-input[dir="ltr"]::placeholder { direction: ltr; text-align: left; }

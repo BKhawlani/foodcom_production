@@ -16,7 +16,7 @@ from app.core import DB, ID_PATTERN, Problem, audit, envelope, filter_text, one,
 from app.database import now, session_factory
 from app.database_schema import (ai_jobs, application_documents, application_form_versions, application_forms,
                                  application_responses, applications, candidates, jobs, resume_extractions, resumes)
-from app.modules.application_field_ids import PREFERRED_FIELD_ID, PREFERRED_FIELD_MAPPING, TOTAL_EXPERIENCE_FIELD_ID
+from app.modules.application_field_ids import PREFERRED_FIELD_ID, PREFERRED_FIELD_MAPPING, TOTAL_EXPERIENCE_FIELD_KEY
 from app.modules.recruitment.statuses import (DATABASE_TO_CANDIDATE_STATUS,
                                               CandidateApplicationFilterStatus)
 from app.modules.files.storage import MAX_PDF, byte_range, open_object
@@ -96,8 +96,23 @@ def configured_preferred_options(configuration, language, *, enabled_only):
     return result
 
 
-def submitted_professional_experience(value, configuration, language):
-    """Resolve applicant-submitted experience against its pinned form version."""
+def submitted_professional_experience(answers, configuration, language):
+    """Resolve submitted experience by its stable field key and pinned field ID."""
+    sections = configuration.get("sections") if isinstance(configuration, dict) else None
+    field = None
+    if isinstance(sections, list):
+        for section in sections:
+            if not isinstance(section, dict) or not isinstance(section.get("fields"), list):
+                continue
+            field = next((item for item in section["fields"] if isinstance(item, dict)
+                          and (item.get("key") == TOTAL_EXPERIENCE_FIELD_KEY
+                               or item.get("id") == TOTAL_EXPERIENCE_FIELD_KEY)), None)
+            if field:
+                break
+    if not field or not isinstance(field.get("id"), str) or not isinstance(answers, dict):
+        return None
+
+    value = answers.get(field["id"])
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, str):
@@ -108,16 +123,6 @@ def submitted_professional_experience(value, configuration, language):
         return None
     if not raw:
         return None
-    sections = configuration.get("sections") if isinstance(configuration, dict) else None
-    field = None
-    if isinstance(sections, list):
-        for section in sections:
-            if not isinstance(section, dict) or not isinstance(section.get("fields"), list):
-                continue
-            field = next((item for item in section["fields"] if isinstance(item, dict)
-                          and item.get("id") == TOTAL_EXPERIENCE_FIELD_ID), None)
-            if field:
-                break
     if field:
         options = field.get("options")
         if isinstance(options, list):
@@ -278,9 +283,9 @@ def candidate_list(request: Request, actor: Actor, db: DB,
     response_preferred_field = select(
         application_responses.c.answers[PREFERRED_FIELD_ID].astext,
     ).where(application_responses.c.application_id == current.c.id).scalar_subquery()
-    response_experience = select(
-        application_responses.c.answers[TOTAL_EXPERIENCE_FIELD_ID].astext,
-    ).where(application_responses.c.application_id == current.c.id).scalar_subquery()
+    response_answers = select(application_responses.c.answers).where(
+        application_responses.c.application_id == current.c.id,
+    ).scalar_subquery()
     response_configuration = select(application_form_versions.c.configuration).select_from(
         application_responses.join(
             application_form_versions, application_form_versions.c.id == application_responses.c.form_version_id,
@@ -289,7 +294,7 @@ def candidate_list(request: Request, actor: Actor, db: DB,
     stmt = select(candidates, current.c.id.label("app_id"), current.c.resume_id, current.c.preferred_field,
                   response_preferred_field.label("response_preferred_field"), current.c.submitted_at,
                   current.c.submitted_identity, current.c.status, resumes.c.ai_waiting_at,
-                  response_experience.label("response_experience"),
+                  response_answers.label("response_answers"),
                   response_configuration.label("response_configuration")).select_from(candidates).outerjoin(
         current, current.c.id == latest,
     ).outerjoin(resumes, resumes.c.id == current.c.resume_id)
@@ -329,7 +334,7 @@ def candidate_list(request: Request, actor: Actor, db: DB,
             "currentTitle": data.get("current_job_title"),
             "preferredField": row["preferred_field"] or row["response_preferred_field"],
             "yearsOfExperience": submitted_professional_experience(
-                row["response_experience"], row["response_configuration"], displayLocale,
+                row["response_answers"], row["response_configuration"], displayLocale,
             ), "education": data.get("highest_education"),
             "specialization": data.get("specialization"), "skills": data.get("skills"),
             "applicationCount": count, "latestApplicationId": row["app_id"], "resumeId": resume_id,
@@ -368,7 +373,7 @@ def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
         professional_experience = None
         if response:
             professional_experience = submitted_professional_experience(
-                response["answers"].get(TOTAL_EXPERIENCE_FIELD_ID), response["configuration"], displayLocale,
+                response["answers"], response["configuration"], displayLocale,
             )
             docs = rows(db, select(application_documents.c.id, application_documents.c.field_id,
                                    application_documents.c.field_key, application_documents.c.filename,
