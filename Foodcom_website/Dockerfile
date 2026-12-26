@@ -5,6 +5,8 @@ ARG FOODCOM_BUILD_MODE=baseline
 ARG FOODCOM_CMS_INPUT=
 ARG PUBLIC_CAREERS_PORTAL_URL
 ENV PUBLIC_CAREERS_PORTAL_URL=${PUBLIC_CAREERS_PORTAL_URL}
+ARG PUBLIC_WEBSITE_URL
+ENV PUBLIC_WEBSITE_URL=${PUBLIC_WEBSITE_URL}
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
@@ -18,6 +20,8 @@ RUN if [ "$FOODCOM_SITE_TARGET" = "careers-portal" ]; then \
       mkdir -p dist && cp -a phase5-careers-portal/. dist/; \
     elif [ "$FOODCOM_SITE_TARGET" = "corporate" ]; then npm run build; \
     else exit 2; fi
+RUN find /app/dist -type d -exec chmod 755 {} + \
+    && find /app/dist -type f -exec chmod 644 {} +
 
 FROM ghcr.io/nginx/nginx-unprivileged:1.30.9-alpine AS careers-portal-runtime
 COPY nginx.careers-portal.conf /etc/nginx/conf.d/default.conf

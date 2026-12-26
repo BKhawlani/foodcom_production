@@ -147,6 +147,7 @@ services:
         FOODCOM_BUILD_MODE: cms
         FOODCOM_CMS_INPUT: portal-cms-export
         PUBLIC_CAREERS_PORTAL_URL: ${PUBLIC_CAREERS_PORTAL_URL:?Set PUBLIC_CAREERS_PORTAL_URL in .env.production}
+        PUBLIC_WEBSITE_URL: ${PUBLIC_WEBSITE_URL:?Set PUBLIC_WEBSITE_URL in .env.production}
 
   admin:
     <<: *static

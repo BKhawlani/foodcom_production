@@ -128,7 +128,7 @@ server {
         proxy_pass http://foodcom_api;
     }
 
-    location ~ ^/api/candidate/(?:auth/config|accounts|email-verification/(?:request|confirm)|session|password-recovery(?:/confirm)?|application-form|application-drafts(?:/current(?:/documents/content|/submit)?|/current)?|application(?:/documents/[A-Za-z0-9_-]{1,128})?)$ {
+    location ~ "^/api/candidate/(?:auth/config|accounts|email-verification/(?:request|confirm)|session|password-recovery(?:/confirm)?|application-form|application-drafts(?:/current(?:/documents/content|/submit)?|/current)?|application(?:/documents/[A-Za-z0-9_-]{1,128})?)$" {
         client_max_body_size 128k;
         limit_req zone=candidate_api_rate burst=12 nodelay;
         limit_except GET POST PUT DELETE { deny all; }
@@ -166,6 +166,7 @@ server {
     listen 8443 ssl;
     http2 on;
     server_name ${PUBLIC_HOST};
+    port_in_redirect off;
     include /etc/nginx/foodcom/edge-timeouts.conf;
     ssl_certificate /etc/nginx/tls/public.crt;
     ssl_certificate_key /etc/nginx/tls/public.key;
