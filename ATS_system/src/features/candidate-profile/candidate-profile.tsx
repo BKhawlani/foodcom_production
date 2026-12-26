@@ -29,15 +29,16 @@ export type ResumeReader = Pick<DashboardRepository, 'getResumeContent'> | Pick<
 
 export default function CandidateProfile() {
   const { id = '' } = useParams()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = normalizeLanguage(i18n.resolvedLanguage)
   const [params, setParams] = useSearchParams()
   const { navigation } = useCandidatesView()
   const scenario = params.get('demoData')
   const local = useDashboardSnapshot(scenario, false, !apiMode)
   const applicationId = params.get('application')
-  const remote = useQuery({ queryKey: ['api', 'candidate', id, applicationId], enabled: apiMode, retry: false,
+  const remote = useQuery({ queryKey: ['api', 'candidate', id, applicationId, language], enabled: apiMode, retry: false,
     queryFn: async ({ signal }) => {
-      try { return await httpDashboard.candidate(id, applicationId, signal) }
+      try { return await httpDashboard.candidate(id, applicationId, language, signal) }
       catch (error) { if (error instanceof DashboardApiError && error.status === 404) return null; throw error }
     } })
   const query = apiMode ? remote : local

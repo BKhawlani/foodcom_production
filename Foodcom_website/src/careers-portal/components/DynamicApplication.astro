@@ -327,7 +327,7 @@ const copy = applicationCopy[locale];
   }
 
   function controlDirection(field: PublishedField): "ltr" | "rtl" {
-    if (["email", "phone", "number", "date"].includes(field.type)) return "ltr";
+    if (["email", "phone", "number"].includes(field.type)) return "ltr";
     return locale === "ar" ? "rtl" : "ltr";
   }
 
@@ -779,6 +779,7 @@ const copy = applicationCopy[locale];
       input.className = "portal-application-input";
       input.id = `application-field-${field.id}`;
       input.dir = controlDirection(field);
+      if (field.type === "date") input.lang = locale;
       input.placeholder = localized(field.placeholder);
       if (typeof value === "string" || typeof value === "number") input.value = String(value);
       if (typeof field.validation.minLength === "number") input.minLength = field.validation.minLength;

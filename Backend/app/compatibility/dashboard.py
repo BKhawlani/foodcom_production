@@ -98,12 +98,14 @@ def configured_preferred_options(configuration, language, *, enabled_only):
 
 def submitted_professional_experience(value, configuration, language):
     """Resolve applicant-submitted experience against its pinned form version."""
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
-    if not isinstance(value, str):
-        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-    raw = value.strip()
+    if isinstance(value, str):
+        raw = value.strip()
+    elif isinstance(value, (int, float)):
+        raw = str(value)
+    else:
+        return None
     if not raw:
         return None
     sections = configuration.get("sections") if isinstance(configuration, dict) else None
@@ -120,10 +122,14 @@ def submitted_professional_experience(value, configuration, language):
         options = field.get("options")
         if isinstance(options, list):
             option = next((option for option in options if isinstance(option, dict)
-                           and str(option.get("value")) == raw), None)
+                           and (option.get("value") == value or str(option.get("value")) == raw)), None)
             if option:
                 return localized_field_label(option.get("label"), language) or raw
+            if field.get("type") in {"select", "radio", "multi_select"}:
+                return None
         if field.get("type") == "number":
+            if isinstance(value, (int, float)):
+                return value
             try:
                 number = float(raw)
             except ValueError:
@@ -131,7 +137,7 @@ def submitted_professional_experience(value, configuration, language):
             if number.is_integer():
                 return int(number)
             return number
-    return raw
+    return value if isinstance(value, (int, float)) else raw
 
 
 def professional_field_options(db, language, as_of):
@@ -341,9 +347,10 @@ def retired_facets():
 
 @router.get("/candidates/{candidate_id}")
 def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
-                     applicationId: Annotated[str | None, Query(pattern=ID_PATTERN)] = None):
+                     applicationId: Annotated[str | None, Query(pattern=ID_PATTERN)] = None,
+                     displayLocale: Literal["ar", "en"] = Query("en", alias="locale")):
     allow(actor, "ats.candidates.read", "ats.applications.read", scoped=True)
-    query_args(request, "applicationId")
+    query_args(request, "applicationId", "locale")
     candidate = require_record(db, candidates, candidate_id)
     applications_data = app_history_for(db, candidate_id)
     newest = next((item for item in applications_data if item["submitted_at"] <= now()), None)
@@ -358,7 +365,11 @@ def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
                        .join(application_form_versions, application_form_versions.c.id == application_responses.c.form_version_id)
                        .where(application_responses.c.application_id == item["id"]))
         dynamic = None
+        professional_experience = None
         if response:
+            professional_experience = submitted_professional_experience(
+                response["answers"].get(TOTAL_EXPERIENCE_FIELD_ID), response["configuration"], displayLocale,
+            )
             docs = rows(db, select(application_documents.c.id, application_documents.c.field_id,
                                    application_documents.c.field_key, application_documents.c.filename,
                                    application_documents.c.media_type, application_documents.c.size,
@@ -376,6 +387,7 @@ def candidate_detail(candidate_id: ID, request: Request, actor: Actor, db: DB,
                                       if may_read_documents else None} for doc in docs]}
         history.append({"id": item["id"], "candidateId": candidate_id, "submittedAt": instant(item["submitted_at"]),
                         "preferredField": item["preferred_field"], "jobId": item["job_id"], "jobTitle": item["job_title"],
+                        "yearsOfExperience": professional_experience,
                         "status": status(item["status"]),
                         "resume": resume_summary(resume, extraction, task), "dynamicResponse": dynamic})
         if item is selected:

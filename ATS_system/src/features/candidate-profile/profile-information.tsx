@@ -163,6 +163,12 @@ function SubmittedResponse({ response, locale, email, unavailable, application }
       field.mapping === applicationFieldIdentifiers.preferredProfessionalFieldMapping
     const isJobSelection = fieldId === applicationFieldIdentifiers.selectedJobVacancy
     const value = response.answers[fieldId] ?? (isPreferredField ? application.preferredField : undefined)
+    if (fieldId === applicationFieldIdentifiers.totalProfessionalExperience && application.yearsOfExperience !== undefined) {
+      const experience = application.yearsOfExperience
+      return typeof experience === 'number'
+        ? t('yearsUnit', { years: formatNumber(experience, locale) })
+        : typeof experience === 'string' && experience.trim() ? <bdi>{experience}</bdi> : ''
+    }
     if (field.type === 'file') return ''
     const countryField = field.type === 'country' || field.type === 'nationality' || field.mapping === 'candidate.country' || field.mapping === 'candidate.nationality'
     if (['select', 'radio', 'multi_select'].includes(String(field.type))) {

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { resumePreviewMediaType } from './resume-preview'
-import type { CandidateQuery, OverviewRange, Page, PageQuery, TaskQuery } from './dashboard-dto'
+import type { CandidateQuery, Locale, OverviewRange, Page, PageQuery, TaskQuery } from './dashboard-dto'
 
 export const backendMode = import.meta.env.PROD || !['fixture', 'test'].includes(import.meta.env.MODE)
 export const apiMode = backendMode
@@ -104,6 +104,7 @@ const resume = z.object({
 })
 const application = z.object({
   id, candidateId: id, submittedAt: timestamp, preferredField: text, jobId: id.nullable(), jobTitle: text,
+  yearsOfExperience: z.union([z.number(), z.string()]).nullable().optional(),
   status: z.enum(['received', 'underReview', 'closed', 'interviewRequested', 'interviewScheduled', 'accepted', 'notSelected']).nullable(),
   resume: resume.nullable(), dynamicResponse: z.object({
     reference: z.string(), formVersion: integer, submittedAt: timestamp, answers: z.record(z.string(), z.unknown()),
@@ -152,8 +153,8 @@ export const httpDashboard = {
   overview: (range: OverviewRange | undefined, signal: AbortSignal) => json(url('/overview', { range }), overview, { signal }),
   candidates: (query: CandidateQuery, signal: AbortSignal) =>
     json(url('/candidates', { ...query }), candidatePage.refine((data) => pageMatches(data, query)), { signal }),
-  candidate: (id: string, applicationId: string | null, signal: AbortSignal) =>
-    json(url(`/candidates/${resource(id)}`, { applicationId: applicationId ?? undefined }), profile.refine((data) => data.candidate.id === id), { signal }),
+  candidate: (id: string, applicationId: string | null, locale: Locale, signal: AbortSignal) =>
+    json(url(`/candidates/${resource(id)}`, { applicationId: applicationId ?? undefined, locale }), profile.refine((data) => data.candidate.id === id), { signal }),
   tasks: (query: TaskQuery, signal: AbortSignal) =>
     json(url('/ai-tasks', { ...query }), taskPage.refine((data) => pageMatches(data, query)), { signal }),
   task: (id: string, signal: AbortSignal) => json(`/ai-tasks/${resource(id)}`, task.refine((data) => data.id === id), { signal }),

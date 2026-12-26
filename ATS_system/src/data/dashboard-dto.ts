@@ -49,6 +49,7 @@ export interface ApplicationSummary {
   preferredField: string | null
   jobId: string | null
   jobTitle: string | null
+  yearsOfExperience?: number | string | null
   status: 'received' | 'underReview' | 'closed' | 'interviewRequested' | 'interviewScheduled' | 'accepted' | 'notSelected' | null
   dynamicResponse?: {
     reference: string; formVersion: number; submittedAt: string | null;

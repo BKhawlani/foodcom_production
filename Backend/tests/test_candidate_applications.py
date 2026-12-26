@@ -6,7 +6,8 @@ from sqlalchemy import select, update
 
 from app.database import session_factory
 from app.database_schema import (ai_jobs, application_documents, application_responses, applications, candidate_accounts,
-                                 candidate_application_drafts, candidate_notification_outbox, candidates, resumes)
+                                 candidate_application_drafts, candidate_notification_outbox, candidates, resume_extractions,
+                                 resumes)
 from app.compatibility.careers import jobs as jobs_table
 from app.modules.identity import candidate_email
 
@@ -37,6 +38,134 @@ def publish_default_form(client, admin):
     published = client.post("/api/admin/application-form/publish", headers=headers, json={})
     assert published.status_code == 200
     return published.json()["data"]["version"], headers
+
+
+def test_candidates_list_uses_submitted_experience_from_pinned_form_version(client, admin, monkeypatch, pdf):
+    _, admin_headers = admin
+    current = client.get("/api/admin/application-form", headers=admin_headers).json()["data"]
+    configuration = deepcopy(current["draft"])
+    experience_id = "custom_field_e9259978716142109bb68965917bd338"
+    old_labels = {"ar": "من سنة إلى أقل من 3 سنوات", "en": "1 year to under 3 years"}
+    experience_field = {
+        "id": experience_id, "key": "years_of_experience", "type": "select",
+        "label": {"ar": "إجمالي سنوات الخبرة المهنية", "en": "Total Years of Professional Experience"},
+        "placeholder": {"ar": "", "en": ""}, "helpText": {"ar": "", "en": "", "tr": "تعليمات محفوظة", "id": "Instruksi tersimpan"},
+        "required": False, "enabled": True, "order": 99, "validation": {},
+        "options": [{"value": "range-1-under-3", "label": old_labels, "enabled": True}],
+        "mapping": None, "protected": False,
+    }
+    configuration["sections"][0]["fields"].append(experience_field)
+    saved = client.put("/api/admin/application-form/draft", headers=admin_headers,
+                       json={"lockVersion": current["lockVersion"], "configuration": configuration})
+    assert saved.status_code == 200, saved.text
+    version_one = client.post("/api/admin/application-form/publish", headers=admin_headers, json={}).json()["data"]["version"]
+
+    first_headers, _ = signed_in_candidate(client, monkeypatch, f"experience-present-{uuid4().hex[:8]}@example.com")
+    first_draft = client.post("/api/candidate/application-drafts", headers=first_headers,
+                              json={"type": "general", "jobId": None}).json()["data"]
+    first_fields = {field["key"]: field for section in first_draft["form"]["sections"] for field in section["fields"]}
+    assert first_draft["form"]["version"] == version_one
+    first_answers = {
+        first_fields["full_name"]["id"]: "Synthetic Experience Applicant",
+        first_fields["nationality"]["id"]: "YE",
+        first_fields["phone"]["id"]: "+967771234567",
+        first_fields["country"]["id"]: "YE",
+        first_fields["consent"]["id"]: True,
+        experience_id: "range-1-under-3",
+    }
+    saved_draft = client.put("/api/candidate/application-drafts/current", headers=first_headers, json={
+        "lockVersion": first_draft["draft"]["lockVersion"], "currentStep": len(first_draft["form"]["sections"]),
+        "answers": first_answers,
+    })
+    assert saved_draft.status_code == 200, saved_draft.text
+    primary_resume = first_fields["primary_resume"]
+    uploaded = client.post("/api/candidate/application-drafts/current/documents", headers=first_headers,
+                           data={"fieldId": primary_resume["id"]},
+                           files={"file": ("synthetic-experience-resume.pdf", pdf, "application/pdf")})
+    assert uploaded.status_code == 201, uploaded.text
+
+    latest_form = client.get("/api/admin/application-form", headers=admin_headers).json()["data"]
+    newer_configuration = deepcopy(latest_form["draft"])
+    newer_experience = next(field for section in newer_configuration["sections"] for field in section["fields"]
+                            if field["id"] == experience_id)
+    newer_experience["options"][0]["label"] = {"ar": "تسمية جديدة", "en": "Updated label"}
+    saved = client.put("/api/admin/application-form/draft", headers=admin_headers, json={
+        "lockVersion": latest_form["lockVersion"], "configuration": newer_configuration,
+    })
+    assert saved.status_code == 200, saved.text
+    version_two = client.post("/api/admin/application-form/publish", headers=admin_headers, json={}).json()["data"]["version"]
+    assert version_two == version_one + 1
+    assert client.get("/api/candidate/application-drafts/current", headers=first_headers).json()["data"]["form"]["version"] == version_one
+
+    submitted = client.post("/api/candidate/application-drafts/current/submit", headers=first_headers)
+    assert submitted.status_code == 200, submitted.text
+    first_application = submitted.json()["data"]["application"]
+    assert first_application["status"] == "under_review"
+
+    # A different AI extraction must remain separate from the applicant-submitted answer.
+    with session_factory()() as db:
+        first_application_id = db.scalar(select(application_responses.c.application_id).where(
+            application_responses.c.reference == first_application["reference"]))
+        first_candidate_id = db.scalar(select(applications.c.candidate_id).where(
+            applications.c.id == first_application_id))
+        resume_id = db.scalar(select(applications.c.resume_id).where(applications.c.id == first_application_id))
+        job_id = db.scalar(select(ai_jobs.c.id).where(ai_jobs.c.resume_id == resume_id))
+        db.execute(resume_extractions.insert().values(
+            id=f"synthetic-experience-extraction-{uuid4().hex}", resume_id=resume_id, job_id=job_id,
+            provider="gemini", model="synthetic", prompt_version="test-v1", schema_version="1",
+            language="en", data={"years_of_experience": 18}, warnings=[], requires_review=False,
+        ))
+        db.commit()
+
+    second_headers, _ = signed_in_candidate(client, monkeypatch, f"experience-missing-{uuid4().hex[:8]}@example.com")
+    second_draft = client.post("/api/candidate/application-drafts", headers=second_headers,
+                               json={"type": "general", "jobId": None}).json()["data"]
+    second_fields = {field["key"]: field for section in second_draft["form"]["sections"] for field in section["fields"]}
+    second_answers = {second_fields["full_name"]["id"]: "Synthetic Missing Experience Applicant",
+                      second_fields["nationality"]["id"]: "YE", second_fields["phone"]["id"]: "+967771234568",
+                      second_fields["country"]["id"]: "YE", second_fields["consent"]["id"]: True}
+    saved_draft = client.put("/api/candidate/application-drafts/current", headers=second_headers, json={
+        "lockVersion": second_draft["draft"]["lockVersion"], "currentStep": len(second_draft["form"]["sections"]),
+        "answers": second_answers,
+    })
+    assert saved_draft.status_code == 200, saved_draft.text
+    second_resume = second_fields["primary_resume"]
+    uploaded = client.post("/api/candidate/application-drafts/current/documents", headers=second_headers,
+                           data={"fieldId": second_resume["id"]},
+                           files={"file": ("synthetic-missing-experience.pdf", pdf, "application/pdf")})
+    assert uploaded.status_code == 201, uploaded.text
+    second_submission = client.post("/api/candidate/application-drafts/current/submit", headers=second_headers)
+    assert second_submission.status_code == 200, second_submission.text
+    with session_factory()() as db:
+        second_application_id = db.scalar(select(application_responses.c.application_id).where(
+            application_responses.c.reference == second_submission.json()["data"]["application"]["reference"]))
+        second_candidate_id = db.scalar(select(applications.c.candidate_id).where(
+            applications.c.id == second_application_id))
+
+    response_ar = client.get("/api/dashboard/candidates?page=1&pageSize=25&locale=ar", headers=admin_headers)
+    assert response_ar.status_code == 200, response_ar.text
+    list_ar = response_ar.json()["data"]
+    response_en = client.get("/api/dashboard/candidates?page=1&pageSize=25&locale=en", headers=admin_headers)
+    assert response_en.status_code == 200, response_en.text
+    list_en = response_en.json()["data"]
+    ar_row = next(row for row in list_ar["items"] if row["id"] == first_candidate_id)
+    en_row = next(row for row in list_en["items"] if row["id"] == first_candidate_id)
+    missing_row = next(row for row in list_ar["items"] if row["id"] == second_candidate_id)
+    assert ar_row["yearsOfExperience"] == old_labels["ar"]
+    assert en_row["yearsOfExperience"] == old_labels["en"]
+    assert missing_row["yearsOfExperience"] is None
+
+    profile = client.get(f"/api/dashboard/candidates/{ar_row['id']}?applicationId={first_application_id}",
+                         headers=admin_headers).json()["data"]
+    response = profile["applications"][0]["dynamicResponse"]
+    assert response["formVersion"] == version_one
+    assert response["answers"][experience_id] == "range-1-under-3"
+    field = next(field for section in response["configuration"]["sections"] for field in section["fields"]
+                 if field["id"] == experience_id)
+    option_label = next(option["label"]["ar"] for option in field["options"]
+                        if option["value"] == response["answers"][experience_id])
+    assert option_label == ar_row["yearsOfExperience"] == old_labels["ar"]
+    assert profile["extraction"]["yearsOfExperience"] == 18
 
 
 def test_draft_pins_published_version_and_optimistically_saves_incomplete_answers(client, admin, monkeypatch):
