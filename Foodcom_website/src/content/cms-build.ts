@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { localeInfo, locales, type Locale } from "../config/locales.ts";
+import { careersCopy, type CareersCopy } from "../i18n/careers.ts";
 
 const SECTION_KEYS = ["home.hero", "home.about", "home.capabilities", "home.services", "home.why_choose_us",
   "home.partners", "careers.hero", "careers.editorial", "contact.hero", "contact.editorial",
@@ -20,6 +21,14 @@ const SECTION_FIELDS: Record<(typeof SECTION_KEYS)[number], string[]> = {
   "site.branding": ["company_name", "logo"],
 };
 
+const CAREERS_PORTAL_DEFAULT_FIELDS = [
+  ["portal_hero_cta_label", "portalHeroCta"],
+  ["portal_cta_heading", "portalCtaHeading"],
+  ["portal_cta_description", "portalCtaDescription"],
+  ["portal_cta_button_label", "portalCtaButton"],
+] as const satisfies ReadonlyArray<readonly [string, keyof Pick<CareersCopy,
+  "portalHeroCta" | "portalCtaHeading" | "portalCtaDescription" | "portalCtaButton">]>;
+
 export interface CmsBuildInput {
   contract_version: 1;
   revision_id: string;
@@ -28,6 +37,17 @@ export interface CmsBuildInput {
   locales: Locale[];
   sections: Record<string, Record<string, unknown>>;
   media: Record<string, { url: string; sha256: string; width: number | null; height: number | null; mimeType: string }>;
+}
+
+export function normalizeLegacyCareersEditorial(contract: CmsBuildInput): void {
+  const editorial = contract.sections["careers.editorial"];
+  if (!editorial || typeof editorial !== "object" || Array.isArray(editorial)) return;
+  for (const [field, copyKey] of CAREERS_PORTAL_DEFAULT_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(editorial, field)) continue;
+    editorial[field] = {
+      values: Object.fromEntries(locales.map((locale) => [locale, careersCopy[locale][copyKey]])),
+    };
+  }
 }
 
 function cmsMode(): boolean {
@@ -142,6 +162,7 @@ export function getCmsBuildInput(): CmsBuildInput | null {
     const bytes = readRegularFile(assetPath);
     if (sha256(bytes) !== checksum) throw new Error(`CMS asset checksum mismatch: ${url}`);
   }
+  normalizeLegacyCareersEditorial(contract);
   for (const section of SECTION_KEYS) {
     const value = contract.sections[section];
     if (!value || typeof value !== "object" || SECTION_FIELDS[section].some((field) => !(field in value)))
