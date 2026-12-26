@@ -12,11 +12,11 @@ import { AccessDenied } from '../../app/permissions'
 import './application-form.css'
 
 const locales = ['ar', 'en'] as const
-const helpTextLocales = ['ar', 'en', 'tr', 'id'] as const
+const storedHelpTextLocales = ['ar', 'en', 'tr', 'id'] as const
 const types = ['short_text', 'long_text', 'email', 'phone', 'number', 'date', 'select', 'radio', 'multi_select', 'checkbox', 'country', 'nationality', 'file'] as const
 type Locale = typeof locales[number]
-type HelpTextLocale = typeof helpTextLocales[number]
-type FormField = { id: string; key: string; type: typeof types[number]; label: Record<Locale, string>; placeholder: Record<Locale, string>; helpText: Partial<Record<HelpTextLocale, string>> & Record<Locale, string>; required: boolean; enabled: boolean; order: number; validation: Record<string, unknown>; options: { value: string; label: Record<Locale, string>; enabled?: boolean }[]; mapping: string | null; protected: boolean }
+type StoredHelpTextLocale = typeof storedHelpTextLocales[number]
+type FormField = { id: string; key: string; type: typeof types[number]; label: Record<Locale, string>; placeholder: Record<Locale, string>; helpText: Partial<Record<StoredHelpTextLocale, string>> & Record<Locale, string>; required: boolean; enabled: boolean; order: number; validation: Record<string, unknown>; options: { value: string; label: Record<Locale, string>; enabled?: boolean }[]; mapping: string | null; protected: boolean }
 type Section = { id: string; title: Record<Locale, string>; description: Record<Locale, string>; enabled: boolean; order: number; fields: FormField[] }
 type Configuration = { id: string; title: Record<Locale, string>; sections: Section[] }
 const detailSchema = z.object({ id: z.string(), formKey: z.string(), draft: z.record(z.string(), z.unknown()), lockVersion: z.number(), updatedAt: z.string(), updatedBy: z.string().nullable(), published: z.object({ id: z.string(), version: z.number(), publishedAt: z.string(), publishedBy: z.string() }).nullable() })
@@ -130,7 +130,7 @@ export default function ApplicationFormManagement() {
       return config
     })
   }
-  function updateHelpText(targetLocale: HelpTextLocale, value: string) {
+  function updateHelpText(targetLocale: Locale, value: string) {
     mutateDraft(config => {
       const field = config.sections.flatMap(item => item.fields).find(item => item.id === selectedFieldId)
       if (field) field.helpText[targetLocale] = value
@@ -425,8 +425,9 @@ export default function ApplicationFormManagement() {
               <details className="application-form-settings-group" open><summary>{t('formBasicSettings')}</summary>
                 {selectedField.type !== 'file' && localizedPair(t('formFieldLabel'), selectedField.label, !canEdit || selectedField.protected, localizedChange('field', 'label'))}
                 <Select label={t('formFieldType')} value={selectedField.type} disabled={!canEdit || selectedField.protected} onChange={event => changeFieldType(selectedField.id, event.currentTarget.value as FormField['type'])}>{types.map(type => <option key={type} value={type}>{t(formTypes(type))}</option>)}</Select>
-                {selectedField.type !== 'checkbox' && selectedField.type !== 'file' && <Input label={`${t('formPlaceholder')} · ${locale.toUpperCase()}`} lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'} value={selectedField.placeholder[locale] ?? ''} disabled={!canEdit || selectedField.protected} onChange={event => updateLocalized('field', event.currentTarget.value, 'placeholder')} />}
-                {selectedField.type !== 'file' && <div className="application-form-translation-pair">{helpTextLocales.map(item =>
+                {selectedField.type !== 'checkbox' && selectedField.type !== 'file' && <div className="application-form-translation-pair">{locales.map(item =>
+                  <Input key={item} label={`${t('formPlaceholder')} · ${item.toUpperCase()}`} lang={item} dir={item === 'ar' ? 'rtl' : 'ltr'} value={selectedField.placeholder[item] ?? ''} disabled={!canEdit || selectedField.protected} onChange={event => updateLocalized('field', event.currentTarget.value, 'placeholder', item)} />)}</div>}
+                {selectedField.type !== 'file' && <div className="application-form-translation-pair">{locales.map(item =>
                   <Input key={item} label={`${t('formHelpText')} · ${item.toUpperCase()}`} lang={item} dir={item === 'ar' ? 'rtl' : 'ltr'}
                     value={selectedField.helpText[item] ?? ''} disabled={!canEdit || selectedField.protected}
                     onChange={event => updateHelpText(item, event.currentTarget.value)} />)}</div>}
@@ -465,7 +466,7 @@ export default function ApplicationFormManagement() {
                 <Input type="date" label={t('formMaximumDate')} value={String(selectedField.validation.maxDate ?? '')} disabled={!canEdit || selectedField.protected} onChange={event => setValidation(selectedField.id, 'maxDate', event.currentTarget.value)} /></div></section>}
               {selectedField.type === 'file' && <section className="application-form-file-settings"><h4>{t('formDocumentRequirements')}</h4>
                 <div className="application-form-translation-pair">{locales.map(item => <Input key={item} label={`${t('formDocumentLabel')} · ${item.toUpperCase()}`} lang={item} dir={item === 'ar' ? 'rtl' : 'ltr'} value={selectedField.label[item] ?? ''} disabled={!canEdit || selectedField.protected} onChange={event => updateLocalized('field', event.currentTarget.value, 'label', item)} />)}</div>
-                <div className="application-form-translation-pair">{helpTextLocales.map(item => <Input key={item} label={`${t('formDocumentInstructions')} · ${item.toUpperCase()}`} lang={item} dir={item === 'ar' ? 'rtl' : 'ltr'} value={selectedField.helpText[item] ?? ''} disabled={!canEdit || selectedField.protected} onChange={event => updateHelpText(item, event.currentTarget.value)} />)}</div>
+                <div className="application-form-translation-pair">{locales.map(item => <Input key={item} label={`${t('formDocumentInstructions')} · ${item.toUpperCase()}`} lang={item} dir={item === 'ar' ? 'rtl' : 'ltr'} value={selectedField.helpText[item] ?? ''} disabled={!canEdit || selectedField.protected} onChange={event => updateHelpText(item, event.currentTarget.value)} />)}</div>
                   <fieldset className="application-form-file-types"><legend>{t('formAllowedFormats')}</legend>{safeFileTypes.map(fileType => <Checkbox key={fileType} label={fileType === 'application/pdf' ? 'PDF' : fileType === 'image/jpeg' ? 'JPEG' : 'PNG'} checked={Array.isArray(fileValidation.allowedTypes) && fileValidation.allowedTypes.includes(fileType)} disabled={!canEdit || selectedField.protected || selectedField.key === 'primary_resume'} onChange={event => setAllowedFileType(selectedField.id, fileType, event.currentTarget.checked)} />)}</fieldset>
                 <div className="application-form-number-pair"><Input type="number" min="0.1" max="10" step="0.1" label={t('formMaxFileSizeMb')} value={String(fileMb)} disabled={!canEdit || selectedField.protected} onChange={event => setValidation(selectedField.id, 'maxBytes', event.currentTarget.value === '' ? undefined : Math.round(Number(event.currentTarget.value) * 1024 * 1024))} />
                   <Input type="number" min="1" max="5" label={t('formMaxFileCount')} value={String(fileValidation.maxFiles ?? 1)} disabled={!canEdit || selectedField.protected || selectedField.key === 'primary_resume'} onChange={event => setValidation(selectedField.id, 'maxFiles', event.currentTarget.value === '' ? undefined : Number(event.currentTarget.value))} />

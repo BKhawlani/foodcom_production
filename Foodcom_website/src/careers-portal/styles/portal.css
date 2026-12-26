@@ -162,12 +162,16 @@
 .portal-application-step-link { color: var(--color-brand-primary); cursor: pointer; }
 .portal-application-step-link:focus-visible, .portal-application-actions button:focus-visible, .portal-application-actions a:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }
 .portal-application form { display: grid; gap: 1.25rem; }
-.portal-application-field { display: grid; gap: .45rem; min-inline-size: 0; margin-block: 1.05rem; }
+.portal-application-field { display: grid; gap: .45rem; min-inline-size: 0; min-width: 0; margin-block: 1.05rem; }
 .portal-application-label, .portal-application-choice-group legend { color: var(--color-text-heading); font-weight: 650; }
 .portal-application-required { color: var(--color-brand-primary); }
-.portal-application-input { box-sizing: border-box; direction: inherit; inline-size: 100%; min-block-size: 3rem; padding: .65rem .8rem; border: 1px solid var(--color-border-decorative); border-radius: .2rem; color: var(--color-text-primary); background: var(--color-background-white); font: inherit; text-align: start; }
+.portal-application-input { box-sizing: border-box; direction: inherit; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-block-size: 3rem; padding: .65rem .8rem; border: 1px solid var(--color-border-decorative); border-radius: .2rem; color: var(--color-text-primary); background: var(--color-background-white); font: inherit; text-align: start; }
 .portal-application-input[dir="rtl"] { direction: rtl; text-align: right; }
 .portal-application-input[dir="ltr"] { direction: ltr; text-align: left; }
+.portal-application-input[type="date"] { direction: ltr; text-align: left; unicode-bidi: isolate; min-width: 0; max-width: 100%; }
+.portal-application-input[type="date"]::-webkit-datetime-edit,
+.portal-application-input[type="date"]::-webkit-date-and-time-value { direction: ltr; text-align: left; unicode-bidi: isolate; }
+.portal-application-input[type="date"]::-webkit-datetime-edit-fields-wrapper { direction: ltr; }
 .portal-application-input::placeholder { color: var(--color-text-secondary); opacity: 1; text-align: inherit; }
 .portal-application-input[dir="rtl"]::placeholder { direction: rtl; text-align: right; }
 .portal-application-input[dir="ltr"]::placeholder { direction: ltr; text-align: left; }
