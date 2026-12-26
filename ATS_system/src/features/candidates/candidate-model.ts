@@ -133,6 +133,15 @@ export function clearCandidateFilter(filters: CandidateFilters, group: FilterGro
   return { ...filters, [group]: '' }
 }
 
+function numericExperienceValue(value: CandidateRow['experience']): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value !== 'string') return null
+  const normalized = normalizeDigits(value.trim())
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null
+  const numeric = Number(normalized)
+  return Number.isFinite(numeric) ? numeric : null
+}
+
 export function filterCandidateRows<T extends CandidateRow>(rows: readonly T[], search: string, filters: CandidateFilters) {
   const fromDay = filters.dateFrom ? Date.parse(filters.dateFrom) / dayInMs : -Infinity
   const toDay = filters.dateTo ? Date.parse(filters.dateTo) / dayInMs : Infinity
@@ -148,8 +157,10 @@ export function filterCandidateRows<T extends CandidateRow>(rows: readonly T[], 
       if (filter === missingFacet ? values.length > 0 : !values.includes(decodeFacet(filter))) return false
     }
     if (filters.experienceMissing && row.experience !== null) return false
-    if ((filters.minExperience || filters.maxExperience) &&
-      (row.experience === null || row.experience < minYears || row.experience > maxYears)) return false
+    if (filters.minExperience || filters.maxExperience) {
+      const experience = numericExperienceValue(row.experience)
+      if (experience === null || experience < minYears || experience > maxYears) return false
+    }
     if (filters.dateMissing && row.appliedDay !== null) return false
     if ((filters.dateFrom || filters.dateTo) &&
       (row.appliedDay === null || row.appliedDay < fromDay || row.appliedDay > toDay)) return false
