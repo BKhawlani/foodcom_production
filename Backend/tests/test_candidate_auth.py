@@ -198,6 +198,119 @@ def test_login_requires_verified_email_and_candidate_session_is_isolated(client,
     assert client.get("/api/candidate/session").status_code == 401
 
 
+def test_candidate_verification_is_bound_to_its_enrollment(client, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    sent = capture_delivery(monkeypatch)
+    headers = {"Origin": ORIGIN}
+    email = "enrollment@example.com"
+    first_password = "First Synthetic Password!4"
+    enrolled_password = "Second Synthetic Password!8"
+    with TestClient(client.app, base_url=ORIGIN) as other_browser:
+        first = register(client, headers, payload(email, first_password))
+        assert first.status_code == 202
+        assert "HttpOnly" in first.headers["set-cookie"]
+        assert "SameSite=strict" in first.headers["set-cookie"]
+        first_code = sent[-1][3]
+        repeat = register(other_browser, headers, payload(email, enrolled_password))
+        assert repeat.status_code == 202 and repeat.json() == first.json()
+        assert len(sent) == 1
+        assert verify(other_browser, headers, email, first_code).status_code == 400
+
+        with session_factory()() as db:
+            db.execute(update(candidate_email_tokens).where(candidate_email_tokens.c.purpose == "verification")
+                       .values(created_at=now() - timedelta(minutes=2)))
+            db.commit()
+        assert other_browser.post("/api/candidate/email-verification/request", json={"email": email},
+                                  headers=headers).status_code == 202
+        enrolled_code = sent[-1][3]
+        assert enrolled_code != first_code
+        assert verify(client, headers, email, enrolled_code).status_code == 400
+        assert verify(other_browser, headers, email, enrolled_code).status_code == 204
+        assert verify(client, headers, email, first_code).status_code == 400
+        assert verify(other_browser, headers, email, enrolled_code).status_code == 400
+
+    with session_factory()() as db:
+        account = db.execute(select(candidate_accounts)).mappings().one()
+        assert account["email_verified_at"] is not None
+        assert candidate_auth.hasher.verify(account["password_hash"], enrolled_password)
+    assert client.post("/api/candidate/session", json={"email": email, "password": first_password},
+                       headers=headers).status_code == 401
+    assert client.post("/api/candidate/session", json={"email": email, "password": enrolled_password},
+                       headers=headers).status_code == 201
+
+
+def test_restart_invalidates_browser_enrollment_and_unbound_codes(client, monkeypatch):
+    sent = capture_delivery(monkeypatch)
+    headers = {"Origin": ORIGIN}
+    email = "enrollment-restart@example.com"
+    assert register(client, headers, payload(email)).status_code == 202
+    code = sent[-1][3]
+    assert register(client, headers, payload(email, "New Synthetic Password!6")).status_code == 202
+    assert verify(client, headers, email, code).status_code == 400
+    assert len(sent) == 1
+    with session_factory()() as db:
+        token = db.execute(select(candidate_email_tokens)).mappings().one()
+        assert token["enrollment_id"] is None
+        assert db.execute(select(candidate_accounts.c.email_verified_at)).scalar_one() is None
+
+
+def test_concurrent_enrollment_confirmation_activates_only_the_winner(client, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    sent = capture_delivery(monkeypatch)
+    headers = {"Origin": ORIGIN}
+    email = "enrollment-race@example.com"
+    passwords = ("First Concurrent Password!7", "Second Concurrent Password!8")
+    with TestClient(client.app, base_url=ORIGIN) as other_browser:
+        assert register(client, headers, payload(email, passwords[0])).status_code == 202
+        with session_factory()() as db:
+            db.execute(update(candidate_email_tokens).values(created_at=now() - timedelta(minutes=2)))
+            db.commit()
+        assert register(other_browser, headers, payload(email, passwords[1])).status_code == 202
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(verify, client, headers, email, sent[0][3])
+            second = pool.submit(verify, other_browser, headers, email, sent[1][3])
+            statuses = (first.result().status_code, second.result().status_code)
+
+    assert sorted(statuses) == [204, 400]
+    with session_factory()() as db:
+        account = db.execute(select(candidate_accounts)).mappings().one()
+        assert candidate_auth.hasher.verify(account["password_hash"], passwords[statuses.index(204)])
+
+
+def test_enrollment_migration_preserves_verified_credentials_and_revokes_unbound_codes(db_settings):
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config("alembic.ini")
+    command.downgrade(config, "0019_candidate_deletion")
+    prior_hash = candidate_auth.hasher.hash("Synthetic Prior Password!7")
+    instant = now()
+    with session_factory()() as db:
+        db.execute(candidate_accounts.insert(), [
+            {"id": "verified-account", "email": "verified@example.com", "password_hash": prior_hash,
+             "email_verified_at": instant},
+            {"id": "unverified-account", "email": "unverified@example.com", "password_hash": prior_hash,
+             "email_verified_at": None},
+        ])
+        db.execute(candidate_email_tokens.insert().values(
+            id="legacy-verification", account_id="unverified-account", purpose="verification",
+            token_hash=candidate_auth._mac(db_settings, "verification:123456"),
+            expires_at=instant + timedelta(minutes=5),
+        ))
+        db.commit()
+    command.upgrade(config, "head")
+    with session_factory()() as db:
+        accounts = {account["id"]: account for account in db.execute(select(candidate_accounts)).mappings()}
+        assert accounts["verified-account"]["password_hash"] == prior_hash
+        assert accounts["verified-account"]["email_verified_at"] == instant
+        assert accounts["unverified-account"]["password_hash"] == "!"
+        assert accounts["unverified-account"]["email_verified_at"] is None
+        token = db.execute(select(candidate_email_tokens)).mappings().one()
+        assert token["revoked_at"] is not None and token["enrollment_id"] is None
+
+
 def test_disabled_account_and_expired_session_are_rejected(client, monkeypatch):
     sent = capture_delivery(monkeypatch)
     headers = {"Origin": ORIGIN}

@@ -10,7 +10,9 @@ type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 interface Props { locale: Locale; mode: Mode }
 const { locale, mode } = Astro.props;
 const text = authCopy[locale] as AuthCopy;
-const continueParam = Astro.url.searchParams.get("continue") === "my-application" ? "?continue=my-application" : "";
+const requestedContinue = Astro.url.searchParams.get("continue");
+const continueParam = requestedContinue === "my-application" || requestedContinue === "my-account"
+  ? `?continue=${requestedContinue}` : "";
 const titles = { login: text.loginTitle, register: text.registerTitle, verify: text.verifyTitle, forgot: text.forgotTitle, reset: text.resetTitle };
 const intros = { login: text.loginIntro, register: text.registerIntro, verify: text.verifyIntro, forgot: text.forgotIntro, reset: text.resetIntro };
 ---
@@ -126,6 +128,7 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
   import { getTurnstileToken } from "../../services/careers-turnstile.ts";
   import { clearApplicationIntent, readApplicationIntent } from "../../services/application-intent.ts";
   import { getSubmittedApplication } from "../application-tracking-client.ts";
+  import { accountCopy } from "../account-copy.ts";
 
   const form = document.querySelector<HTMLFormElement>("[data-auth-form]");
   const mode = form?.dataset.authForm ?? "";
@@ -133,10 +136,25 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
   const copy = authCopy[locale];
   const configuredCooldown = Number(import.meta.env.PUBLIC_CANDIDATE_OTP_RESEND_COOLDOWN_SECONDS ?? "60");
   const cooldown = Number.isInteger(configuredCooldown) && configuredCooldown >= 30 && configuredCooldown <= 3600 ? configuredCooldown : 60;
-  const continueToApplication = new URLSearchParams(location.search).get("continue") === "my-application" || (() => {
-    try { return sessionStorage.getItem("foodcom.candidate.continue") === "my-application"; } catch { return false; }
-  })();
-  if (continueToApplication) { try { sessionStorage.setItem("foodcom.candidate.continue", "my-application"); } catch { /* Continue query remains available. */ } }
+  const params = new URLSearchParams(location.search);
+  const continueKey = "foodcom.candidate.continue";
+  const isContinuation = (value: string | null): value is "my-account" | "my-application" =>
+    value === "my-account" || value === "my-application";
+  const requested = params.get("continue");
+  let continuation = isContinuation(requested) ? requested : null;
+  try {
+    const saved = sessionStorage.getItem(continueKey);
+    if (!continuation && isContinuation(saved)) continuation = saved;
+    if (continuation) sessionStorage.setItem(continueKey, continuation);
+  } catch { /* The fixed query options remain available. */ }
+  const continueSuffix = continuation ? `&continue=${continuation}` : "";
+  if (continuation) {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>(".portal-auth-links a")) {
+      const target = new URL(link.href);
+      target.searchParams.set("continue", continuation);
+      link.href = target.href;
+    }
+  }
   const feedback = document.querySelector<HTMLElement>("[data-auth-feedback]");
   const submit = document.querySelector<HTMLButtonElement>("[data-auth-submit]");
   if (form && feedback && submit) {
@@ -154,6 +172,10 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
       return fallback;
     };
     const destination = async () => {
+      if (continuation === "my-account") {
+        try { sessionStorage.removeItem(continueKey); } catch { /* Use the fixed destination. */ }
+        return `/${locale}/my-account/`;
+      }
       try {
         await getSubmittedApplication();
         clearApplicationIntent();
@@ -164,7 +186,7 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
       }
       const intent = readApplicationIntent();
       if (intent) return `/${intent.locale}/apply/`;
-      if (continueToApplication) {
+      if (continuation === "my-application") {
         try { sessionStorage.removeItem("foodcom.candidate.continue"); } catch { /* Fixed destination is still safe. */ }
         return `/${locale}/my-application/`;
       }
@@ -199,6 +221,7 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
       const reset = new URLSearchParams(location.search).get("reset");
       if (mode === "login" && verified === "1") show(copy.verifiedSuccess);
       else if (mode === "login" && reset === "1") show(copy.resetSuccess);
+      else if (mode === "login" && params.get("signed-out") === "all") show(accountCopy[locale === "ar" ? "ar" : "en"].signedOut);
       getCandidateSession().then(async (session) => { if (session) location.replace(await destination()); }).catch(() => {
         if (mode === "login") show(copy.sessionUnavailable);
       });
@@ -223,7 +246,7 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
         try {
           await resetCandidatePassword(token, password);
           form.reset();
-          location.assign(`/${locale}/login/?reset=1${continueToApplication ? "&continue=my-application" : ""}`);
+          location.assign(`/${locale}/login/?reset=1${continueSuffix}`);
         } catch (error) { show(messageFor(error, copy.invalidRecovery)); }
         finally { busy(false); }
       });
@@ -259,7 +282,7 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
         await registerCandidate(email, password, locale, turnstileToken);
         savePendingEmail(email);
         try { sessionStorage.setItem(VERIFICATION_RESEND_KEY, String(Date.now() + Math.max(30, cooldown) * 1000)); } catch { /* Backend cooldown remains authoritative. */ }
-        location.assign(`/${locale}/verify-email/?sent=1${continueToApplication ? "&continue=my-application" : ""}`);
+        location.assign(`/${locale}/verify-email/?sent=1${continueSuffix}`);
       } catch (error) { show(messageFor(error, copy.unknownError)); }
       finally { busy(false); }
     });
@@ -304,7 +327,7 @@ const intros = { login: text.loginIntro, register: text.registerIntro, verify: t
         try {
           await confirmVerification(address, code);
           clearPendingEmail();
-          location.assign(`/${locale}/login/?verified=1${continueToApplication ? "&continue=my-application" : ""}`);
+          location.assign(`/${locale}/login/?verified=1${continueSuffix}`);
         } catch (error) { show(messageFor(error, copy.invalidCode)); }
         finally { busy(false); }
       });

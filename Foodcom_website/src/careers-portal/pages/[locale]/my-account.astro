@@ -1,0 +1,167 @@
+---
+import { portalLocales } from "../../i18n.ts";
+import { accountCopy } from "../../account-copy.ts";
+import PortalLayout from "../../layouts/PortalLayout.astro";
+import PortalHeader from "../../components/PortalHeader.astro";
+import PortalFooter from "../../components/PortalFooter.astro";
+
+export function getStaticPaths() {
+  return portalLocales.map((locale) => ({ params: { locale }, props: { locale } }));
+}
+
+const { locale } = Astro.props as { locale: (typeof portalLocales)[number] };
+const text = accountCopy[locale === "ar" ? "ar" : "en"];
+---
+<PortalLayout {locale} title={text.title} description={text.description} noIndex>
+  <div class="portal-account-shell">
+    <PortalHeader {locale} />
+    <main id="portal-main" class="portal-wrap portal-account-page" data-my-account data-locale={locale} tabindex="-1">
+      <header class="portal-account-page__heading">
+        <h1>{text.title}</h1>
+        <p>{text.description}</p>
+      </header>
+      <p class="portal-account-state" role="status" data-account-progress>{text.loading}</p>
+      <div class="portal-account-state" data-account-error hidden>
+        <p role="alert">{text.unavailable}</p>
+        <button class="portal-action portal-action--secondary" type="button" data-account-retry>{text.retry}</button>
+      </div>
+      <div class="portal-account-sections" data-account-content hidden>
+        <section class="portal-account-card" aria-labelledby="account-info-title">
+          <header class="portal-account-card__heading">
+            <span class="portal-account-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></span>
+            <div><h2 id="account-info-title">{text.informationTitle}</h2><p>{text.informationDescription}</p></div>
+          </header>
+          <dl class="portal-account-facts">
+            <div><dt>{text.email}</dt><dd><bdi dir="ltr" data-account-email></bdi></dd></div>
+            <div><dt>{text.verification}</dt><dd><span class="portal-account-verified"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"></path></svg>{text.verified}</span><time data-account-verified></time></dd></div>
+            <div><dt>{text.registered}</dt><dd><time data-account-registered></time></dd></div>
+            <div><dt>{text.lastLogin}</dt><dd><time data-account-last-login></time></dd></div>
+          </dl>
+        </section>
+        <section class="portal-account-card" aria-labelledby="account-security-title">
+          <header class="portal-account-card__heading">
+            <span class="portal-account-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.5-2.8 7.8-7 10-4.2-2.2-7-5.5-7-10V6l7-3Z"></path><path d="m9 12 2 2 4-4"></path></svg></span>
+            <div><h2 id="account-security-title">{text.securityTitle}</h2><p>{text.securityDescription}</p></div>
+          </header>
+          <button class="portal-account-security-action" type="button" data-account-revoke>
+            <span class="portal-account-security-action__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.5-2.8 7.8-7 10-4.2-2.2-7-5.5-7-10V6l7-3Z"></path><path d="M8 12h8"></path></svg></span>
+            <span class="portal-account-security-action__copy"><strong>{text.logoutAll}</strong><span>{text.confirm}</span></span>
+            <svg class="portal-account-security-action__chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"></path></svg>
+          </button>
+          <p class="portal-account-feedback" data-revoke-error role="alert" hidden></p>
+        </section>
+      </div>
+      <dialog class="portal-confirm-dialog" aria-labelledby="account-confirm-title" aria-describedby="account-confirm-description">
+        <header class="portal-confirm-dialog__heading"><h2 id="account-confirm-title">{text.logoutAll}</h2></header>
+        <p id="account-confirm-description">{text.confirm}</p>
+        <p class="portal-confirm-dialog__error" data-revoke-dialog-error role="alert" hidden></p>
+        <div class="portal-account-actions">
+          <button class="portal-action portal-action--secondary" type="button" data-account-cancel autofocus>{text.cancel}</button>
+          <button class="portal-action" type="button" data-account-confirm>{text.logoutAll}</button>
+        </div>
+      </dialog>
+    </main>
+    <PortalFooter {locale} />
+  </div>
+</PortalLayout>
+<script>
+  import { accountCopy } from "../../account-copy.ts";
+  import { CandidateApiError, getCandidateAccount, getCandidateSession, revokeCandidateSessions } from "../../auth-client.ts";
+  const root = document.querySelector<HTMLElement>("[data-my-account]");
+  if (root) {
+    const locale = root.dataset.locale === "ar" ? "ar" : "en";
+    const text = accountCopy[locale];
+    const progress = root.querySelector<HTMLElement>("[data-account-progress]")!;
+    const error = root.querySelector<HTMLElement>("[data-account-error]")!;
+    const content = root.querySelector<HTMLElement>("[data-account-content]")!;
+    const dialog = root.querySelector<HTMLDialogElement>("dialog")!;
+    const revoke = root.querySelector<HTMLButtonElement>("[data-account-revoke]")!;
+    const cancel = root.querySelector<HTMLButtonElement>("[data-account-cancel]")!;
+    const confirm = root.querySelector<HTMLButtonElement>("[data-account-confirm]")!;
+    const feedback = root.querySelector<HTMLElement>("[data-revoke-error]")!;
+    const dialogError = root.querySelector<HTMLElement>("[data-revoke-dialog-error]")!;
+    const login = `/${locale}/login/?continue=my-account`;
+    const formatter = new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-ca-gregory" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" });
+    let busy = false;
+    let leaving = false;
+    function leave(destination: string) { leaving = true; content.hidden = true; if (dialog.open) dialog.close(); location.replace(destination); }
+    async function load() {
+      content.hidden = error.hidden = true; progress.hidden = false;
+      try {
+        if (!await getCandidateSession(true)) { leave(login); return; }
+        const account = await getCandidateAccount();
+        if (leaving) return;
+        root!.querySelector("[data-account-email]")!.textContent = account.email;
+        root!.querySelector("[data-account-verified]")!.textContent = account.verifiedAt ? formatter.format(new Date(account.verifiedAt)) : "";
+        for (const [selector, date] of [["[data-account-registered]", account.registeredAt], ["[data-account-last-login]", account.lastLoginAt]] as const) {
+          const time = root!.querySelector<HTMLTimeElement>(selector)!;
+          if (date) { time.dateTime = date; time.textContent = formatter.format(new Date(date)); }
+          else { time.removeAttribute("datetime"); time.textContent = text.never; }
+        }
+        const verifiedTime = root!.querySelector<HTMLTimeElement>("[data-account-verified]")!;
+        if (account.verifiedAt) verifiedTime.dateTime = account.verifiedAt;
+        content.hidden = false;
+      } catch (failure) {
+        if (failure instanceof CandidateApiError && failure.status === 401) leave(login);
+        else error.hidden = false;
+      } finally { progress.hidden = true; }
+    }
+    async function endSessions() {
+      if (busy) return;
+      busy = true; revoke.disabled = confirm.disabled = cancel.disabled = true;
+      feedback.hidden = dialogError.hidden = true;
+      try { await revokeCandidateSessions(); leave(`/${locale}/login/?signed-out=all`); }
+      catch (failure) {
+        if (failure instanceof CandidateApiError && failure.status === 401) leave(login);
+        else { dialogError.textContent = text.failed; dialogError.hidden = false; }
+      } finally { busy = false; if (!leaving) revoke.disabled = confirm.disabled = cancel.disabled = false; }
+    }
+    root.querySelector("[data-account-retry]")?.addEventListener("click", () => void load());
+    revoke.addEventListener("click", () => { dialogError.hidden = true; dialog.showModal(); });
+    cancel.addEventListener("click", () => dialog.close());
+    confirm.addEventListener("click", () => void endSessions());
+    dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
+    window.addEventListener("foodcom:candidate-session-change", (event) => { if (!(event as CustomEvent).detail && !busy && !leaving) leave(login); });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) { leaving = false; void load(); } });
+    void load();
+  }
+</script>
+<style>
+  .portal-account-shell { display: flex; min-block-size: 100svh; flex-direction: column; }
+  .portal-account-page { box-sizing: border-box; display: grid; align-content: start; gap: clamp(1.25rem, 3vw, 2rem); inline-size: min(var(--editorial-width), calc(100% - 2rem)); flex: 1; padding-block: clamp(2rem, 5vw, 4.5rem); }
+  .portal-account-page__heading h1 { margin: 0; color: var(--color-text-heading); font-size: var(--editorial-heading); line-height: 1.25; }
+  .portal-account-page__heading p { margin: .65rem 0 0; color: var(--color-text-secondary); line-height: 1.7; }
+  .portal-account-sections { display: grid; gap: 1rem; }
+  .portal-account-card { min-inline-size: 0; padding: clamp(1.1rem, 3vw, 1.8rem); border: 1px solid var(--color-border-decorative); background: var(--color-background-white); }
+  .portal-account-card__heading { display: flex; align-items: flex-start; gap: .85rem; padding-block-end: 1.1rem; border-block-end: 1px solid var(--color-border-decorative); }
+  .portal-account-card__icon, .portal-account-security-action__icon { display: grid; flex: none; place-items: center; inline-size: 2.6rem; block-size: 2.6rem; border: 1px solid var(--color-border-decorative); border-radius: .25rem; color: var(--color-brand-primary); }
+  .portal-account-card__icon svg, .portal-account-security-action__icon svg { inline-size: 1.35rem; block-size: 1.35rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+  .portal-account-card__heading h2 { margin: 0; color: var(--color-text-heading); font-size: 1.15rem; }
+  .portal-account-card__heading p { margin: .25rem 0 0; color: var(--color-text-secondary); line-height: 1.55; }
+  .portal-account-facts { margin: 0; }
+  .portal-account-facts > div { display: grid; grid-template-columns: minmax(12rem, .8fr) minmax(0, 1.2fr); gap: 1rem; align-items: center; padding-block: .95rem; border-block-end: 1px solid var(--color-border-decorative); }
+  .portal-account-facts > div:last-child { border-block-end: 0; padding-block-end: 0; }
+  .portal-account-facts dt { color: var(--color-text-secondary); font-size: .92rem; }
+  .portal-account-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-inline-size: 0; margin: 0; color: var(--color-text-heading); font-weight: 600; overflow-wrap: anywhere; }
+  .portal-account-facts bdi { max-inline-size: 100%; overflow-wrap: anywhere; }
+  .portal-account-verified { display: inline-flex; align-items: center; gap: .3rem; color: #28653c; }
+  .portal-account-verified svg { inline-size: 1rem; block-size: 1rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+  .portal-account-security-action { display: flex; align-items: center; gap: .85rem; inline-size: 100%; margin-block-start: 1rem; padding: .8rem 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+  .portal-account-security-action__copy { display: grid; flex: 1; gap: .25rem; min-inline-size: 0; }
+  .portal-account-security-action__copy strong { color: var(--color-text-heading); }
+  .portal-account-security-action__copy span { color: var(--color-text-secondary); font-size: .9rem; line-height: 1.55; }
+  .portal-account-security-action__chevron { inline-size: 1.2rem; block-size: 1.2rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+  [dir="rtl"] .portal-account-security-action__chevron { transform: scaleX(-1); }
+  .portal-account-security-action:hover strong { color: var(--color-brand-primary); }
+  .portal-account-security-action:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 3px; }
+  .portal-account-state { margin: 0; color: var(--color-text-secondary); }
+  .portal-account-state[hidden], .portal-account-sections[hidden] { display: none; }
+  .portal-account-state [data-account-retry] { margin-block-start: .75rem; }
+  .portal-account-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .portal-account-feedback { color: #8a2929; }
+  @media (max-width: 40rem) {
+    .portal-account-facts > div { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+    .portal-account-facts dd { padding-inline-start: .1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .portal-account-security-action, .portal-account-card { scroll-behavior: auto; } }
+</style>

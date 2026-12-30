@@ -405,8 +405,9 @@ def _send_message(settings: Settings, recipient: str, subject: str, plain: str, 
     message["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_email))
     message["To"] = recipient
     message.set_content(plain)
-    html_part = message.add_alternative(html, subtype="html")
+    message.add_alternative(html, subtype="html")
     if logo:
+        html_part = message.get_payload()[-1]
         html_part.add_related(logo, maintype="image", subtype="png", cid="<foodcom-symbol>")
     last_error = "smtp_unavailable"
     for attempt in range(2):

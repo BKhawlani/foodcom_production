@@ -5,14 +5,14 @@ import { useTranslation } from 'react-i18next'
 import { formatNumber, normalizeLanguage } from '../i18n'
 import { Button } from './controls'
 
-export function DataTable({ caption, children, scrollRef, onScrollRegion, ...props }: ComponentProps<'table'> & {
+export function DataTable({ caption, children, scrollRef, onScrollRegion, className, ...props }: ComponentProps<'table'> & {
   caption: string
   scrollRef?: Ref<HTMLDivElement>
   onScrollRegion?: UIEventHandler<HTMLDivElement>
 }) {
   return (
     <div className="table-scroll" ref={scrollRef} onScroll={onScrollRegion} tabIndex={0} role="region" aria-label={caption}>
-      <table {...props} className="data-table">
+      <table {...props} className={className ? `data-table ${className}` : 'data-table'}>
         <caption className="sr-only">{caption}</caption>
         {children}
       </table>

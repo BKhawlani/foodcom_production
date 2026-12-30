@@ -18,6 +18,7 @@ export const routePermissions: Record<string, readonly string[]> = {
   '/admin/roles': ['admin.roles.manage'],
   '/admin/audit': ['admin.audit.read'],
   '/application-form': ['application_form.read'],
+  '/candidate-accounts': ['candidate_accounts.read'],
   [inquiriesPath]: ['inquiries.read'],
 }
 
@@ -53,7 +54,7 @@ export function Restricted({ path, connected = false, children }: { path: string
 
 export const portalModules = [
   { id: 'ats', label: 'portalAts', description: 'portalRecruitment',
-    pages: ['/dashboard', '/candidates', '/ai-monitor', '/jobs', '/ats/users', '/application-form'] },
+    pages: ['/dashboard', '/candidates', '/ai-monitor', '/jobs', '/ats/users', '/application-form', '/candidate-accounts'] },
   { id: 'admin', label: 'portalAdministration', description: 'portalSystem',
     pages: ['/admin/users', '/admin/roles', '/admin/audit'] },
   { id: 'content', label: 'portalContent', description: 'portalContentStatus', pages: [contentPath] },

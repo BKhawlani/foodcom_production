@@ -86,7 +86,7 @@ test("candidate authentication forwarding is portal-only and preserves cookies a
   const backend = await listen(createServer(async (request, response) => {
     seen.push({ method: request.method, path: request.url, origin: request.headers.origin,
       cookie: request.headers.cookie, csrf: request.headers["x-csrf-token"] });
-    if (request.method === "POST") {
+    if (request.method === "POST" && request.url === "/api/candidate/session") {
       assert.deepEqual(JSON.parse(await new Response(request).text()), { email: "candidate@example.test", password: "private-pass" });
       response.setHeader("Set-Cookie", "candidate_session=opaque-test-cookie; Path=/; HttpOnly; SameSite=Strict");
       response.writeHead(201, { "Content-Type": "application/json" });
@@ -95,6 +95,13 @@ test("candidate authentication forwarding is portal-only and preserves cookies a
     if (request.url === "/api/candidate/application-form") {
       response.writeHead(200, { "Content-Type": "application/json" });
       return response.end(JSON.stringify({ schemaVersion: 1, data: { version: 2, title: {}, sections: [] } }));
+    }
+    if (request.url === "/api/candidate/account") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      return response.end(JSON.stringify({ schemaVersion: 1, data: { email: "candidate@example.test" } }));
+    }
+    if (request.url === "/api/candidate/account/revoke-sessions") {
+      response.setHeader("Set-Cookie", "candidate_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
     }
     response.writeHead(204);
     response.end();
@@ -122,10 +129,26 @@ test("candidate authentication forwarding is portal-only and preserves cookies a
   assert.deepEqual(seen[2], { method: "GET", path: "/api/candidate/application-form", origin: undefined,
     cookie: "candidate_session=opaque-test-cookie", csrf: undefined });
 
+  const account = await fetch(`${app}/api/candidate/account`, {
+    headers: { Cookie: "candidate_session=opaque-test-cookie" },
+  });
+  assert.equal(account.status, 200);
+  assert.equal(account.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(seen[3], { method: "GET", path: "/api/candidate/account", origin: undefined,
+    cookie: "candidate_session=opaque-test-cookie", csrf: undefined });
+  const revoke = await fetch(`${app}/api/candidate/account/revoke-sessions`, {
+    method: "POST", headers: { Origin: app, Cookie: "candidate_session=opaque-test-cookie", "X-CSRF-Token": "csrf-test-value" },
+  });
+  assert.equal(revoke.status, 204);
+  assert.match(revoke.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  assert.deepEqual(seen[4], { method: "POST", path: "/api/candidate/account/revoke-sessions", origin: app,
+    cookie: "candidate_session=opaque-test-cookie", csrf: "csrf-test-value" });
+
   const corporate = await listen(createServer(createApp({ NODE_ENV: "test", BACKEND_ORIGIN: backend })), t);
   const hidden = await fetch(`${corporate}/api/candidate/session`);
   assert.equal(hidden.status, 404);
   const corporateForm = await fetch(`${corporate}/api/candidate/application-form`);
   assert.equal(corporateForm.status, 404);
-  assert.equal(seen.length, 3);
+  assert.equal((await fetch(`${corporate}/api/candidate/account`)).status, 404);
+  assert.equal(seen.length, 5);
 });

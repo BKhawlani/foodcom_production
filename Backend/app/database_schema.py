@@ -82,8 +82,16 @@ candidate_sessions = table(
     CheckConstraint("security_version >= 0", name="candidate_session_security_version"),
 )
 Index("ix_candidate_sessions_account", candidate_sessions.c.account_id, candidate_sessions.c.expires_at)
+candidate_enrollments = table(
+    "candidate_enrollments", Column("id", String(64), primary_key=True),
+    Column("account_id", String(128), ForeignKey("candidate_accounts.id", ondelete="CASCADE"), nullable=False),
+    string("password_hash", 512, required=True), string("locale", 2, required=True),
+    instant("expires_at", True),
+)
+Index("ix_candidate_enrollments_account", candidate_enrollments.c.account_id)
 candidate_email_tokens = table(
     "candidate_email_tokens", identifier(), Column("account_id", String(128), ForeignKey("candidate_accounts.id", ondelete="CASCADE"), nullable=False),
+    Column("enrollment_id", String(64), ForeignKey("candidate_enrollments.id", ondelete="SET NULL")),
     string("purpose", 24, required=True), string("token_hash", 64, required=True, unique=True),
     instant("expires_at", True), Column("attempts", Integer, nullable=False, server_default=text("0")),
     instant("consumed_at"), instant("revoked_at"), instant("created_at", True, True),
@@ -93,6 +101,7 @@ candidate_email_tokens = table(
 )
 Index("ix_candidate_email_tokens_account", candidate_email_tokens.c.account_id,
       candidate_email_tokens.c.purpose, candidate_email_tokens.c.created_at.desc())
+Index("ix_candidate_email_tokens_enrollment", candidate_email_tokens.c.enrollment_id)
 application_forms = table(
     "application_forms", identifier(), string("form_key", 64, required=True, unique=True),
     Column("draft_configuration", JSONB, nullable=False),

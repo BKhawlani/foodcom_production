@@ -292,10 +292,11 @@ def create_app():
         return {"status": "ok", "database": "connected"}
 
     from app.modules import candidate_applications, candidate_recruitment
+    from app.modules.identity import candidate_accounts_admin
 
     for router in (careers.router, dashboard.router, access.router, candidate_auth.router, application_forms.router,
                    candidate_applications.router, candidate_recruitment.router, candidate_deletion.router,
-                   admin.router, ats_users.router, manage.router,
+                   admin.router, ats_users.router, candidate_accounts_admin.router, manage.router,
                    intake.router, inbox.router, cms.router, cms_preview.router, cms_publication.router,
                    cms_revision_deletion.router):
         api.include_router(router)

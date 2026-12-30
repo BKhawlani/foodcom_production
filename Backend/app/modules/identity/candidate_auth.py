@@ -12,13 +12,13 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config import Settings, get_settings
-from app.core import DB, Problem, advisory, envelope, one, origin_guard
+from app.core import DB, Problem, advisory, audit, envelope, one, origin_guard
 from app.database import new_id, now
-from app.database_schema import candidate_accounts, candidate_email_tokens, candidate_sessions
+from app.database_schema import candidate_accounts, candidate_email_tokens, candidate_enrollments, candidate_sessions
 from app.compatibility.careers import siteverify
 from app.modules.identity.access import limit, requester
 from app.modules.identity import candidate_email
@@ -29,6 +29,7 @@ hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 dummy_hash = hasher.hash(token_hex(32))
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 256
+ENROLLMENT_SECONDS = 7200
 CandidatePassword = Annotated[SecretStr, Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)]
 PASSWORD_POLICY_MESSAGE = "Password must contain uppercase and lowercase letters, a number, and a special character"
 
@@ -90,6 +91,7 @@ class RecoveryConfirm(Body):
         return _validate_candidate_password(value)
 
 
+
 class CandidateSessionData(Body):
     email: EmailStr
     verifiedAt: int
@@ -117,9 +119,13 @@ def _cookie(settings: Settings) -> str:
     return "candidate_session" if settings.local else "__Host-candidate_session"
 
 
-def _raw_cookie(request: Request, settings: Settings) -> str | None:
+def _enrollment_cookie(settings: Settings) -> str:
+    return "candidate_enrollment" if settings.local else "__Host-candidate_enrollment"
+
+
+def _raw_cookie(request: Request, name: str) -> str | None:
     values = [pair.strip().split("=", 1)[1] for pair in request.headers.get("cookie", "").split(";")
-              if pair.strip().startswith(_cookie(settings) + "=")]
+              if pair.strip().startswith(name + "=")]
     if len(values) != 1 or len(values[0]) != 64 or any(char not in "0123456789abcdef" for char in values[0]):
         return None
     return values[0]
@@ -140,15 +146,20 @@ def _account(db, email: str, *, lock=False):
     return one(db, query.with_for_update() if lock else query)
 
 
-def _session(request: Request, db, settings: Settings):
-    raw = _raw_cookie(request, settings)
+def lock_candidate_auth(db, *, shared=False):
+    advisory(db, "candidate-auth-global", shared=shared)
+
+
+def _session(request: Request, db, settings: Settings, *, exclusive=False):
+    raw = _raw_cookie(request, _cookie(settings))
     if not raw:
         return None
-    advisory(db, "candidate-auth-global", shared=True)
+    lock_candidate_auth(db, shared=not exclusive)
     row = one(db, select(
         candidate_sessions.c.id.label("session_id"), candidate_sessions.c.expires_at,
         candidate_accounts.c.id, candidate_accounts.c.email, candidate_accounts.c.email_verified_at,
-        candidate_accounts.c.security_version,
+        candidate_accounts.c.security_version, candidate_accounts.c.created_at, candidate_accounts.c.last_login_at,
+        candidate_accounts.c.preferred_locale,
     ).join(candidate_accounts, candidate_accounts.c.id == candidate_sessions.c.account_id).where(
         candidate_sessions.c.token_hash == _mac(settings, "session:" + raw),
         candidate_sessions.c.revoked_at.is_(None), candidate_sessions.c.expires_at > now(),
@@ -161,8 +172,12 @@ def _session(request: Request, db, settings: Settings):
 
 
 def candidate_current(request: Request, db: DB):
+    return _require_candidate(request, db)
+
+
+def _require_candidate(request: Request, db, *, exclusive=False):
     settings = get_settings()
-    account = _session(request, db, settings)
+    account = _session(request, db, settings, exclusive=exclusive)
     if not account:
         raise Problem(401, "UNAUTHENTICATED")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -173,6 +188,24 @@ def candidate_current(request: Request, db: DB):
 
 
 Candidate = Annotated[dict, Depends(candidate_current)]
+
+
+def revoke_candidate_sessions(db, account_id: str, instant, **account_updates):
+    """Caller holds the exclusive auth lock for the transaction."""
+    db.execute(update(candidate_accounts).where(candidate_accounts.c.id == account_id).values(
+        security_version=candidate_accounts.c.security_version + 1, updated_at=instant, **account_updates,
+    ))
+    db.execute(update(candidate_sessions).where(
+        candidate_sessions.c.account_id == account_id, candidate_sessions.c.revoked_at.is_(None),
+    ).values(revoked_at=instant))
+
+
+def invalidate_enrollment_and_recovery(db, account_id: str, instant):
+    db.execute(update(candidate_email_tokens).where(
+        candidate_email_tokens.c.account_id == account_id, candidate_email_tokens.c.consumed_at.is_(None),
+        candidate_email_tokens.c.revoked_at.is_(None),
+    ).values(revoked_at=instant))
+    db.execute(delete(candidate_enrollments).where(candidate_enrollments.c.account_id == account_id))
 
 
 def _session_result(account, raw, expires):
@@ -193,13 +226,59 @@ def _issue_token(db, account_id: str, purpose: str, raw: str, expires_at, settin
     return token_id
 
 
-def _latest_token(db, account_id: str, purpose: str):
-    return one(db, select(candidate_email_tokens).where(
+def _enrollment_id(request: Request, settings: Settings) -> str | None:
+    raw = _raw_cookie(request, _enrollment_cookie(settings))
+    return _mac(settings, "enrollment:" + raw) if raw else None
+
+
+def _pending_enrollment(db, account, request, settings):
+    if not account or not account["active"] or account["email_verified_at"]:
+        return None
+    enrollment_id = _enrollment_id(request, settings)
+    if enrollment_id is None:
+        return None
+    return one(db, select(candidate_enrollments).where(
+        candidate_enrollments.c.id == enrollment_id,
+        candidate_enrollments.c.account_id == account["id"],
+        candidate_enrollments.c.expires_at > now(),
+    ))
+
+
+def _verification_hash(settings, account_id, code):
+    return _mac(settings, f"enrollment-verification:{account_id}:{code}")
+
+
+def _issue_verification(db, enrollment, settings):
+    account_id, enrollment_id = enrollment["account_id"], enrollment["id"]
+    instant = now()
+    # Keep the email-wide cooldown even when a browser restarts enrollment or exhausts its attempts.
+    last_sent = db.scalar(select(candidate_email_tokens.c.created_at).where(
         candidate_email_tokens.c.account_id == account_id,
-        candidate_email_tokens.c.purpose == purpose,
-        candidate_email_tokens.c.consumed_at.is_(None), candidate_email_tokens.c.revoked_at.is_(None),
-    ).order_by(candidate_email_tokens.c.created_at.desc(), candidate_email_tokens.c.id.desc()).limit(1)
-      .with_for_update())
+        candidate_email_tokens.c.purpose == "verification",
+        candidate_email_tokens.c.created_at > instant - timedelta(seconds=settings.candidate_otp_resend_cooldown_seconds),
+    ).limit(1))
+    if last_sent is not None:
+        return None
+    expires_at = min(enrollment["expires_at"], instant + timedelta(seconds=settings.candidate_otp_expiry_seconds))
+    if expires_at <= instant + timedelta(seconds=1):
+        return None
+    # Do not recycle a code across enrollments of the same account.
+    for _ in range(10):
+        code = f"{randbelow(1_000_000):06d}"
+        token_hash = _verification_hash(settings, account_id, code)
+        token_id = db.scalar(insert(candidate_email_tokens).values(
+            id=new_id(), account_id=account_id, enrollment_id=enrollment_id,
+            purpose="verification", token_hash=token_hash, created_at=instant, expires_at=expires_at,
+        ).on_conflict_do_nothing(index_elements=[candidate_email_tokens.c.token_hash])
+          .returning(candidate_email_tokens.c.id))
+        if token_id is not None:
+            db.execute(update(candidate_email_tokens).where(
+                candidate_email_tokens.c.enrollment_id == enrollment_id,
+                candidate_email_tokens.c.id != token_id,
+                candidate_email_tokens.c.consumed_at.is_(None), candidate_email_tokens.c.revoked_at.is_(None),
+            ).values(revoked_at=instant))
+            return code
+    return None
 
 
 def _mail(settings, email, kind, locale, value="", minutes=0):
@@ -232,39 +311,40 @@ def candidate_auth_config():
 
 
 @router.post("/api/candidate/accounts", status_code=202)
-def register(body: Registration, request: Request, db: DB):
+def register(body: Registration, request: Request, response: Response, db: DB):
     settings = get_settings()
     origin_guard(request, settings.candidate_origins)
     email = str(body.email).casefold()
     _check_limit(db, f"candidate-register-peer:{requester(request)}", 15)
     _check_limit(db, _email_scope(settings, "register", email), 5)
     _verify_registration_challenge(body.turnstile_token, request, settings)
+    raw = token_hex(32)
+    enrollment_id = _mac(settings, "enrollment:" + raw)
+    password_hash = hasher.hash(body.password.get_secret_value())
     advisory(db, f"candidate-account:{email}")
     account = _account(db, email, lock=True)
-    created = False
     if not account:
-        result = db.execute(insert(candidate_accounts).values(
-            id=new_id(), email=email, password_hash=hasher.hash(body.password.get_secret_value()),
-            preferred_locale=body.locale,
-        ).on_conflict_do_nothing(index_elements=[candidate_accounts.c.email]).returning(candidate_accounts.c.id))
-        account_id = result.scalar_one_or_none()
-        created = account_id is not None
+        db.execute(insert(candidate_accounts).values(
+            id=new_id(), email=email, password_hash="!", preferred_locale=body.locale,
+        ).on_conflict_do_nothing(index_elements=[candidate_accounts.c.email]))
         account = _account(db, email, lock=True)
+    code = None
     if account and not account["email_verified_at"] and account["active"]:
-        advisory(db, f"candidate-auth-account:{account['id']}")
-        latest = _latest_token(db, account["id"], "verification")
-        ready = not latest or (now() - latest["created_at"]).total_seconds() >= settings.candidate_otp_resend_cooldown_seconds
-        if ready:
-            code = f"{randbelow(1_000_000):06d}"
-            _issue_token(db, account["id"], "verification", code,
-                         now() + timedelta(seconds=settings.candidate_otp_expiry_seconds), settings)
-            db.commit()
-            _mail(settings, email, "verification", body.locale if created else account["preferred_locale"],
-                  code, settings.candidate_otp_expiry_seconds // 60)
-        else:
-            db.commit()
-    else:
-        db.commit()
+        previous_id = _enrollment_id(request, settings)
+        db.execute(delete(candidate_enrollments).where(
+            candidate_enrollments.c.account_id == account["id"],
+            or_(candidate_enrollments.c.id == previous_id, candidate_enrollments.c.expires_at <= now()),
+        ))
+        enrollment = dict(id=enrollment_id, account_id=account["id"], password_hash=password_hash,
+                          locale=body.locale, expires_at=now() + timedelta(seconds=ENROLLMENT_SECONDS))
+        db.execute(insert(candidate_enrollments).values(**enrollment))
+        code = _issue_verification(db, enrollment, settings)
+    db.commit()
+    # All accepted registrations have the same response shape, including the enrollment cookie.
+    response.set_cookie(_enrollment_cookie(settings), raw, httponly=True, secure=not settings.local,
+                        samesite="strict", max_age=ENROLLMENT_SECONDS, path="/")
+    if code is not None:
+        _mail(settings, email, "verification", body.locale, code, settings.candidate_otp_expiry_seconds // 60)
     return envelope({"accepted": True})
 
 
@@ -277,21 +357,12 @@ def verification_request(body: EmailRequest, request: Request, db: DB):
     _check_limit(db, _email_scope(settings, "verify-resend", email), 5)
     advisory(db, f"candidate-account:{email}")
     account = _account(db, email, lock=True)
-    if account and account["active"] and not account["email_verified_at"]:
-        advisory(db, f"candidate-auth-account:{account['id']}")
-        latest = _latest_token(db, account["id"], "verification")
-        ready = not latest or (now() - latest["created_at"]).total_seconds() >= settings.candidate_otp_resend_cooldown_seconds
-        if ready:
-            code = f"{randbelow(1_000_000):06d}"
-            _issue_token(db, account["id"], "verification", code,
-                         now() + timedelta(seconds=settings.candidate_otp_expiry_seconds), settings)
-            db.commit()
-            _mail(settings, email, "verification", account["preferred_locale"], code,
-                  settings.candidate_otp_expiry_seconds // 60)
-        else:
-            db.commit()
-    else:
-        db.commit()
+    enrollment = _pending_enrollment(db, account, request, settings)
+    code = _issue_verification(db, enrollment, settings) if enrollment else None
+    db.commit()
+    if code is not None:
+        _mail(settings, email, "verification", enrollment["locale"], code,
+              settings.candidate_otp_expiry_seconds // 60)
     return envelope({"accepted": True})
 
 
@@ -304,30 +375,46 @@ def verification_confirm(body: Verification, request: Request, db: DB):
     _check_limit(db, _email_scope(settings, "verify", email), 10)
     advisory(db, f"candidate-account:{email}")
     account = _account(db, email, lock=True)
-    token = _latest_token(db, account["id"], "verification") if account else None
-    if (not account or account["email_verified_at"] or not account["active"] or not token
-            or token["expires_at"] <= now()):
+    enrollment = _pending_enrollment(db, account, request, settings)
+    if not enrollment:
         db.commit()
         raise Problem(400, "INVALID_VERIFICATION_CODE")
-    advisory(db, f"candidate-auth-account:{account['id']}")
-    token = _latest_token(db, account["id"], "verification")
-    if not token or token["expires_at"] <= now():
+    instant = now()
+    token = one(db, select(candidate_email_tokens).where(
+        candidate_email_tokens.c.account_id == account["id"],
+        candidate_email_tokens.c.enrollment_id == enrollment["id"],
+        candidate_email_tokens.c.purpose == "verification",
+        candidate_email_tokens.c.consumed_at.is_(None),
+        candidate_email_tokens.c.revoked_at.is_(None),
+        candidate_email_tokens.c.expires_at > instant,
+    ).with_for_update())
+    if not token:
         db.commit()
         raise Problem(400, "INVALID_VERIFICATION_CODE")
-    valid = compare_digest(token["token_hash"], _mac(settings, "verification:" + body.code))
+    valid = compare_digest(token["token_hash"], _verification_hash(settings, account["id"], body.code))
     attempts = token["attempts"] + (0 if valid else 1)
     db.execute(update(candidate_email_tokens).where(candidate_email_tokens.c.id == token["id"]).values(
         attempts=attempts,
-        consumed_at=now() if valid else None,
-        revoked_at=now() if not valid and attempts >= settings.candidate_otp_max_attempts else None,
+        consumed_at=instant if valid else None,
+        revoked_at=instant if not valid and attempts >= settings.candidate_otp_max_attempts else None,
     ))
     if valid:
-        db.execute(update(candidate_accounts).where(candidate_accounts.c.id == account["id"],
-                   candidate_accounts.c.email_verified_at.is_(None)).values(email_verified_at=now(), updated_at=now()))
+        db.execute(update(candidate_accounts).where(candidate_accounts.c.id == account["id"]).values(
+            password_hash=enrollment["password_hash"], preferred_locale=enrollment["locale"],
+            email_verified_at=instant, updated_at=instant,
+        ))
+        db.execute(update(candidate_email_tokens).where(
+            candidate_email_tokens.c.account_id == account["id"], candidate_email_tokens.c.purpose == "verification",
+            candidate_email_tokens.c.consumed_at.is_(None), candidate_email_tokens.c.revoked_at.is_(None),
+        ).values(revoked_at=instant))
+        db.execute(delete(candidate_enrollments).where(candidate_enrollments.c.account_id == account["id"]))
     db.commit()
     if not valid:
         raise Problem(400, "INVALID_VERIFICATION_CODE")
-    return Response(status_code=204)
+    response = Response(status_code=204)
+    response.delete_cookie(_enrollment_cookie(settings), path="/", httponly=True,
+                           secure=not settings.local, samesite="strict")
+    return response
 
 
 @router.post("/api/candidate/session", status_code=201, response_model=CandidateSessionEnvelope)
@@ -339,18 +426,20 @@ def login(body: Login, request: Request, response: Response, db: DB):
     _check_limit(db, _email_scope(settings, "login", email), 8)
     db.commit()
     account = _account(db, email)
-    hashed = account["password_hash"] if account else dummy_hash
+    hashed = account["password_hash"] if account and account["email_verified_at"] else dummy_hash
     try:
         valid = hasher.verify(hashed, body.password.get_secret_value())
     except (VerificationError, InvalidHashError):
         valid = False
     if not valid or not account or not account["active"] or not account["email_verified_at"]:
         raise Problem(401, "UNAUTHENTICATED")
-    advisory(db, "candidate-auth-global")
+    version = account["security_version"]
+    lock_candidate_auth(db)
     account = _account(db, email, lock=True)
-    if not account or not account["active"] or not account["email_verified_at"] or account["password_hash"] != hashed:
+    if (not account or not account["active"] or not account["email_verified_at"]
+            or account["password_hash"] != hashed or account["security_version"] != version):
         raise Problem(401, "UNAUTHENTICATED")
-    previous = _raw_cookie(request, settings)
+    previous = _raw_cookie(request, _cookie(settings))
     if previous:
         db.execute(update(candidate_sessions).where(
             candidate_sessions.c.token_hash == _mac(settings, "session:" + previous),
@@ -378,6 +467,37 @@ def session_read(account: Candidate):
                      "expiresAt": int(account["expires_at"].timestamp() * 1000), "csrfToken": account["csrf"]})
 
 
+@router.get("/api/candidate/account")
+def account_information(request: Request, account: Candidate):
+    if request.query_params:
+        raise Problem(422, "INVALID_REQUEST")
+    return envelope({
+        "email": account["email"], "verification": "verified", "verifiedAt": account["email_verified_at"],
+        "registeredAt": account["created_at"], "lastLoginAt": account["last_login_at"],
+        "preferredLocale": account["preferred_locale"],
+    })
+
+
+@router.post("/api/candidate/account/revoke-sessions", status_code=204)
+def revoke_own_sessions(request: Request, db: DB):
+    # Reject invalid credentials before taking the exclusive lock. Recheck in a fresh transaction.
+    _require_candidate(request, db)
+    db.rollback()
+    account = _require_candidate(request, db, exclusive=True)
+    revoke_candidate_sessions(db, account["id"], now())
+    audit(db, request, "candidate_account.sessions_revoked", "candidate_account", account["id"],
+          initiatedBy="candidate", outcome="revoked")
+    db.commit()
+    return _signed_out_response(get_settings())
+
+
+
+def _signed_out_response(settings):
+    response = Response(status_code=204)
+    response.delete_cookie(_cookie(settings), path="/", httponly=True, secure=not settings.local, samesite="strict")
+    return response
+
+
 @router.delete("/api/candidate/session", status_code=204)
 def logout(request: Request, db: DB):
     settings = get_settings()
@@ -389,9 +509,25 @@ def logout(request: Request, db: DB):
         db.execute(update(candidate_sessions).where(candidate_sessions.c.id == account["session_id"])
                    .values(revoked_at=now()))
         db.commit()
-    response = Response(status_code=204)
-    response.delete_cookie(_cookie(settings), path="/", httponly=True, secure=not settings.local, samesite="strict")
-    return response
+    return _signed_out_response(settings)
+
+
+def check_recovery_recipient_limit(db, settings, email):
+    _check_limit(db, _email_scope(settings, "recovery", email), 3)
+
+
+def issue_recovery(db, settings, account):
+    """Issue a token for an eligible account already locked by the caller."""
+    raw = token_hex(32)
+    _issue_token(db, account["id"], "password_recovery", raw,
+                 now() + timedelta(seconds=settings.candidate_password_reset_expiry_seconds), settings)
+    return raw
+
+
+def deliver_recovery(settings, account, raw):
+    url = settings.candidate_portal_url.rstrip("/") + "/candidate/reset-password#token=" + raw
+    return _mail(settings, account["email"], "recovery", account["preferred_locale"], url,
+                 settings.candidate_password_reset_expiry_seconds // 60)
 
 
 @router.post("/api/candidate/password-recovery", status_code=202)
@@ -400,18 +536,13 @@ def recovery_request(body: EmailRequest, request: Request, db: DB):
     origin_guard(request, settings.candidate_origins)
     email = str(body.email).casefold()
     _check_limit(db, f"candidate-recovery-peer:{requester(request)}", 12)
-    _check_limit(db, _email_scope(settings, "recovery", email), 3)
+    check_recovery_recipient_limit(db, settings, email)
     advisory(db, f"candidate-account:{email}")
     account = _account(db, email, lock=True)
     if account and account["active"] and account["email_verified_at"]:
-        advisory(db, f"candidate-auth-account:{account['id']}")
-        raw = token_hex(32)
-        _issue_token(db, account["id"], "password_recovery", raw,
-                     now() + timedelta(seconds=settings.candidate_password_reset_expiry_seconds), settings)
+        raw = issue_recovery(db, settings, account)
         db.commit()
-        url = settings.candidate_portal_url.rstrip("/") + "/candidate/reset-password#token=" + raw
-        _mail(settings, email, "recovery", account["preferred_locale"], url,
-              settings.candidate_password_reset_expiry_seconds // 60)
+        deliver_recovery(settings, account, raw)
     else:
         db.commit()
     return envelope({"accepted": True})
@@ -423,7 +554,7 @@ def recovery_confirm(body: RecoveryConfirm, request: Request, db: DB):
     origin_guard(request, settings.candidate_origins)
     _check_limit(db, f"candidate-recovery-confirm-peer:{requester(request)}", 12)
     db.commit()
-    advisory(db, "candidate-auth-global")
+    lock_candidate_auth(db)
     token_hash = _mac(settings, "password_recovery:" + body.token.get_secret_value())
     token_hint = one(db, select(candidate_email_tokens.c.account_id).where(
         candidate_email_tokens.c.token_hash == token_hash,
@@ -438,7 +569,6 @@ def recovery_confirm(body: RecoveryConfirm, request: Request, db: DB):
     account = _account(db, email, lock=True) if email else None
     if not account or not account["active"] or not account["email_verified_at"]:
         raise Problem(400, "INVALID_RECOVERY_TOKEN")
-    advisory(db, f"candidate-auth-account:{account['id']}")
     token = one(db, select(candidate_email_tokens).where(
         candidate_email_tokens.c.token_hash == token_hash,
         candidate_email_tokens.c.account_id == account["id"],
@@ -453,12 +583,7 @@ def recovery_confirm(body: RecoveryConfirm, request: Request, db: DB):
         candidate_email_tokens.c.account_id == account["id"], candidate_email_tokens.c.consumed_at.is_(None),
         candidate_email_tokens.c.revoked_at.is_(None),
     ).values(consumed_at=consumed_at))
-    db.execute(update(candidate_accounts).where(candidate_accounts.c.id == account["id"]).values(
-        password_hash=hasher.hash(body.password.get_secret_value()), security_version=account["security_version"] + 1,
-        updated_at=consumed_at,
-    ))
-    db.execute(update(candidate_sessions).where(candidate_sessions.c.account_id == account["id"],
-               candidate_sessions.c.revoked_at.is_(None)).values(revoked_at=consumed_at))
+    revoke_candidate_sessions(db, account["id"], consumed_at, password_hash=hasher.hash(body.password.get_secret_value()))
     db.commit()
     _mail(settings, account["email"], "changed", account["preferred_locale"])
     return Response(status_code=204)

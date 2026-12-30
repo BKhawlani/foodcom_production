@@ -2,9 +2,11 @@ import { adminAr, adminArCmsEditor, adminEn, adminEnCmsEditor } from './admin-me
 import { inquiryAr, inquiryEn } from './inquiry-messages'
 import { cmsMediaAr, cmsMediaEn } from './cms-media-messages'
 import { cmsRevisionAr, cmsRevisionEn } from './cms-revision-messages'
+import { candidateAccountAr, candidateAccountEn } from './candidate-account-messages'
 import { applicationFormAr, applicationFormEn, applicationFormVisualAr, applicationFormVisualEn } from './application-form-messages'
 
 export const en = {
+  ...candidateAccountEn,
   ...adminEn,
   ...adminEnCmsEditor,
   ...inquiryEn,
@@ -364,6 +366,7 @@ export const en = {
 } as const
 
 export const ar = {
+  ...candidateAccountAr,
   ...adminAr,
   ...adminArCmsEditor,
   ...inquiryAr,

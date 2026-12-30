@@ -29,7 +29,7 @@ from app.database_schema import (
 from app.modules.application_field_ids import JOB_SELECTION_FIELD_ID
 from app.modules.files import storage
 from app.modules.identity.access import limit, requester
-from app.modules.identity.candidate_auth import Candidate
+from app.modules.identity.candidate_auth import Candidate, candidate_current
 
 router = APIRouter(tags=["Candidate Applications"])
 FORM_KEY = "candidate_application"
@@ -290,6 +290,7 @@ def _allowed_file(field: dict, data: bytes) -> str:
 @router.post("/api/candidate/application-drafts", status_code=201)
 def start_draft(body: DraftIntent, request: Request, db: DB, account: Candidate):
     drain_document_cleanup(db)
+    account = candidate_current(request, db)
     advisory(db, "candidate-application-draft:" + account["id"])
     if db.scalar(select(application_responses.c.id).where(application_responses.c.account_id == account["id"]).limit(1)):
         db.rollback()
@@ -327,8 +328,9 @@ def _field_key_safe(value: str) -> bool:
 
 
 @router.get("/api/candidate/application-drafts/current")
-def get_current_draft(db: DB, account: Candidate):
+def get_current_draft(request: Request, db: DB, account: Candidate):
     drain_document_cleanup(db)
+    account = candidate_current(request, db)
     draft = _draft(db, account["id"])
     if not draft:
         raise Problem(404, "DRAFT_NOT_FOUND")
@@ -389,6 +391,7 @@ def list_documents(db: DB, account: Candidate):
 async def upload_document(request: Request, db: DB, account: Candidate, fieldId: Annotated[str, Form()],
                           file: Annotated[UploadFile, File()], replaceDocumentId: Annotated[str | None, Form()] = None):
     drain_document_cleanup(db)
+    account = candidate_current(request, db)
     draft = _draft(db, account["id"])
     if not draft:
         raise Problem(404, "DRAFT_NOT_FOUND")
@@ -405,10 +408,12 @@ async def upload_document(request: Request, db: DB, account: Candidate, fieldId:
         db.commit()
         raise Problem(429, "RATE_LIMITED", {"Retry-After": "3600"})
     db.commit()
+    account = candidate_current(request, db)
     key = token_hex(32)
     _queue_cleanup(db, key)
     db.commit()
     try:
+        account = candidate_current(request, db)
         await run_in_threadpool(storage.save, key, data)
         if media_type in {"image/jpeg", "image/png"}:
             from app.modules.cms.image_processing import validate_image

@@ -59,7 +59,7 @@
 .portal-user[hidden], .portal-login[hidden] { display: none; }
 .portal-header-status { color: var(--color-text-secondary); font-size: .8rem; }
 .portal-header-status[hidden] { display: none; }
-.portal-account-menu { display: none; position: relative; flex: none; }
+.portal-account-menu { position: relative; flex: none; }
 .portal-account-menu > summary { box-sizing: border-box; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; list-style: none; border: 1px solid var(--color-border-decorative); border-radius: 50%; color: var(--color-brand-primary); background: var(--color-background-white); cursor: pointer; }
 .portal-account-menu > summary::-webkit-details-marker { display: none; }
 .portal-account-menu > summary svg { inline-size: 1.25rem; block-size: 1.25rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
@@ -412,3 +412,37 @@
 @media (prefers-reduced-motion: reduce) {
   .portal-login, .portal-action, .portal-job-card__button { transition: none; }
 }
+
+/* Authenticated Careers Portal account menu */
+.portal-account-menu { position: relative; flex: none; }
+.portal-header.site-header .portal-account-menu > summary.portal-account-trigger { box-sizing: border-box; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: .5rem; inline-size: auto; min-inline-size: 0; min-block-size: 2.75rem; padding: .5rem .8rem; overflow: visible; white-space: nowrap; list-style: none; border: 1px solid var(--color-border-decorative); border-radius: .25rem; color: var(--color-text-heading); background: var(--color-background-white); font: inherit; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.portal-account-trigger::-webkit-details-marker { display: none; }
+.portal-account-trigger:hover, .portal-account-menu[open] > .portal-account-trigger { border-color: var(--color-brand-primary); background: var(--color-background-tint); }
+.portal-account-trigger:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }
+.portal-account-trigger__user { display: block; flex: 0 0 1.15rem; inline-size: 1.15rem; block-size: 1.15rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.portal-account-trigger__chevron { display: block; flex: 0 0 .9rem; inline-size: .9rem; block-size: .9rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; transition: transform 140ms ease; }
+.portal-account-menu[open] .portal-account-trigger__chevron { transform: rotate(180deg); }
+.portal-account-menu__panel { position: absolute; z-index: 100; inset-block-start: calc(100% + .5rem); inset-inline-end: 0; box-sizing: border-box; display: grid; gap: .15rem; inline-size: min(17rem, calc(100vw - 2rem)); padding: .4rem; border: 1px solid rgb(from var(--color-brand-primary) r g b / 6%); border-radius: 1.125rem; background: var(--color-background-white); box-shadow: 0 4px 20px rgb(from var(--color-brand-primary) r g b / 5%); }
+.portal-account-menu:not([open]) > .portal-account-menu__panel { display: none; }
+.portal-account-menu__link { display: flex; align-items: center; min-block-size: 2.75rem; padding: .55rem .7rem; border: 0; border-radius: .15rem; color: var(--color-text-primary); background: transparent; font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+.portal-account-menu__link:hover, .portal-account-menu__link[aria-current="page"] { color: var(--color-brand-primary); background: var(--color-background-tint); }
+.portal-account-menu__link:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: -2px; }
+.portal-account-menu__separator { block-size: 1px; margin-block: .25rem; background: var(--color-border-decorative); }
+.portal-account-menu__link[hidden], .portal-account-menu[hidden] { display: none; }
+.portal-account-shell > .portal-footer { margin-block-start: auto; }
+@media (max-width: 48rem) {
+  .portal-header { min-block-size: 4.5rem; --header-rendered-height: 4.5rem; }
+  .portal-header__actions { gap: .45rem; }
+  .portal-header.site-header .portal-account-menu > summary.portal-account-trigger {
+    inline-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .portal-header.site-header .portal-account-trigger > span,
+  .portal-header.site-header .portal-account-trigger__chevron { display: none; }
+  .portal-header.site-header .portal-account-trigger__user { flex-basis: 1.25rem; inline-size: 1.25rem; block-size: 1.25rem; }
+}
+@media (max-width: 22rem) { .portal-brand { gap: .45rem; } .portal-brand img { inline-size: 5.5rem; } .portal-brand__name { font-size: .85rem; } }
+@media (prefers-reduced-motion: reduce) { .portal-account-trigger__chevron { transition: none; } }

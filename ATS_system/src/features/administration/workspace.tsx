@@ -52,6 +52,8 @@ export function Issue({ error }: { error: unknown }) {
   const code = error instanceof DashboardApiError ? error.code : null
   const message = code === 'ATS_ROLE_REQUIRED' ? 'atsRoleRequired' : code === 'LAST_ADMINISTRATOR' ? 'adminLast' :
     code === 'INELIGIBLE_ASSIGNEE' ? 'inquiryAssigneeUnavailable' :
+    code === 'RECOVERY_INELIGIBLE' ? 'accountRecoveryIneligible' :
+    code === 'RATE_LIMITED' ? 'accountActionRateLimited' :
     code === 'INQUIRY_IN_TRASH' || code === 'INQUIRY_NOT_IN_TRASH' ? 'inquiryStateChanged' :
     code === 'EMAIL_IN_USE' ? 'adminEmailInUse' :
     code === 'ROLE_NAME_IN_USE' ? 'adminRoleInUse' : code === 'INVALID_STATUS_TRANSITION' ? 'statusTransition' :

@@ -7,6 +7,7 @@ const candidateMethods = new Map([
   ["/api/candidate/auth/config", ["GET"]],
   ["/api/candidate/accounts", ["POST"]], ["/api/candidate/email-verification/request", ["POST"]],
   ["/api/candidate/email-verification/confirm", ["POST"]], ["/api/candidate/session", ["POST", "GET", "DELETE"]],
+  ["/api/candidate/account", ["GET"]], ["/api/candidate/account/revoke-sessions", ["POST"]],
   ["/api/candidate/application-form", ["GET"]],
   ["/api/candidate/application-drafts", ["POST"]],
   ["/api/candidate/application-drafts/current", ["GET", "PUT", "DELETE"]],
@@ -87,7 +88,9 @@ export async function proxyPublicApi(request: Request, origin: URL | null, local
         return proxyError(502, response.status === 404 ? "backend_route_missing" : "backend_invalid_response");
       }
     }
-    const output = new Headers({ "Cache-Control": "no-store" });
+    const accountRoute = incoming.pathname === "/api/candidate/account" ||
+      incoming.pathname === "/api/candidate/account/revoke-sessions";
+    const output = new Headers({ "Cache-Control": accountRoute ? "private, no-store" : "no-store" });
     for (const name of ["Content-Type", "Retry-After", "X-Request-ID", "X-Content-Type-Options"]) {
       const value = response.headers.get(name);
       if (value) output.set(name, value);

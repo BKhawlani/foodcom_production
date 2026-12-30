@@ -1,0 +1,19 @@
+.candidate-accounts .candidate-account-metrics,
+.candidate-account-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.candidate-account-filters {
+  align-items: end;
+}
+
+.candidate-account-sort {
+  justify-content: flex-start;
+}
+
+.candidate-account-total {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-muted);
+}

@@ -804,7 +804,6 @@ const copy = applicationCopy[locale];
       label.htmlFor = input.id;
       control = input;
       input.addEventListener("input", () => {
-        syncDatePresentation();
         const value: Answer = field.type === "number" && input.value !== "" ? Number(input.value) : input.value;
         setAnswer(field, value);
         setError(field, input, validate(field, value));

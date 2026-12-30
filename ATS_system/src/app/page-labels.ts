@@ -9,6 +9,7 @@ const pageLabels: Partial<Record<string, MessageKey>> = {
   'content-revisions': 'cmsRevisionHistory', 'ats-users': 'atsUsers',
   inquiries: 'inquiryModule',
   'application-form': 'applicationFormTitle',
+  'candidate-accounts': 'candidateAccounts',
   dashboard: 'overview',
   candidates: 'candidates',
   candidate: 'candidate',

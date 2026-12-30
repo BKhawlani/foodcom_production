@@ -16,6 +16,7 @@ type SessionPayload = CandidateSession & { csrfToken: string };
 let currentSession: CandidateSession | null | undefined;
 let csrfToken: string | null = null;
 let sessionRequest: Promise<CandidateSession | null> | null = null;
+let sessionGeneration = 0;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -25,7 +26,11 @@ function emitSessionChange() {
   window.dispatchEvent(new CustomEvent("foodcom:candidate-session-change", { detail: currentSession ?? null }));
 }
 
-function setSession(payload: SessionPayload | null) {
+function setSession(payload: SessionPayload | null, invalidatePending = true) {
+  if (invalidatePending) {
+    sessionGeneration++;
+    sessionRequest = null;
+  }
   currentSession = payload ? { email: payload.email, verifiedAt: payload.verifiedAt, expiresAt: payload.expiresAt } : null;
   csrfToken = payload?.csrfToken ?? null;
   emitSessionChange();
@@ -94,25 +99,68 @@ async function post(path: string, body: Record<string, unknown>): Promise<unknow
 
 export async function getCandidateSession(force = false): Promise<CandidateSession | null> {
   if (!force && currentSession !== undefined) return currentSession;
-  if (!force && sessionRequest) return sessionRequest;
-  sessionRequest = (async () => {
+  if (sessionRequest) return sessionRequest;
+  const generation = sessionGeneration;
+  const pending = (async () => {
     try {
       const response = await candidateRequest("/api/candidate/session");
       const value: unknown = await response.json();
       if (!isSessionPayload(value)) throw new CandidateApiError("INVALID_RESPONSE", response.status);
-      setSession(value.data);
+      if (generation === sessionGeneration) setSession(value.data, false);
       return currentSession ?? null;
     } catch (error) {
       if (error instanceof CandidateApiError && error.status === 401) {
-        setSession(null);
-        return null;
+        if (generation === sessionGeneration) setSession(null);
+        return currentSession ?? null;
       }
       throw error;
-    } finally {
-      sessionRequest = null;
     }
-  })();
-  return sessionRequest;
+  })().finally(() => {
+    if (sessionRequest === pending) sessionRequest = null;
+  });
+  sessionRequest = pending;
+  return pending;
+}
+
+export interface CandidateAccount {
+  email: string;
+  verification: "verified";
+  verifiedAt: string;
+  registeredAt: string;
+  lastLoginAt: string | null;
+  preferredLocale: "ar" | "en" | "tr" | "id";
+}
+
+export async function getCandidateAccount(): Promise<CandidateAccount> {
+  const generation = sessionGeneration;
+  try {
+    const response = await candidateRequest("/api/candidate/account");
+    const value: unknown = await response.json().catch(() => null);
+    if (generation !== sessionGeneration) throw new CandidateApiError("UNAUTHENTICATED", 401);
+    const data = isRecord(value) && value.schemaVersion === 1 ? value.data : null;
+    const instant = (date: unknown) => typeof date === "string" && Number.isFinite(Date.parse(date));
+    if (!isRecord(data) || typeof data.email !== "string" || data.verification !== "verified" ||
+        !instant(data.verifiedAt) || !instant(data.registeredAt) ||
+        (data.lastLoginAt !== null && !instant(data.lastLoginAt)) ||
+        !["ar", "en", "tr", "id"].includes(String(data.preferredLocale))) {
+      throw new CandidateApiError("INVALID_RESPONSE", response.status);
+    }
+    return data as unknown as CandidateAccount;
+  } catch (error) {
+    if (generation === sessionGeneration && error instanceof CandidateApiError && error.status === 401) setSession(null);
+    throw error;
+  }
+}
+
+export async function revokeCandidateSessions() {
+  try {
+    await candidateRequest("/api/candidate/account/revoke-sessions", { method: "POST" });
+  } catch (error) {
+    if (!(error instanceof CandidateApiError && error.status === 401)) throw error;
+    setSession(null);
+    throw error;
+  }
+  setSession(null);
 }
 
 export async function getCandidateAuthConfig(): Promise<{ turnstileRequired: boolean; turnstileSiteKey: string }> {

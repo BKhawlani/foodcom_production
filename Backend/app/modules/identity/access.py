@@ -39,6 +39,9 @@ CATALOG = {
     "cms.media.variants.generate",
     "cms.preview.create",
     "application_form.read", "application_form.edit", "application_form.publish",
+    "candidate_accounts.read",
+    "candidate_accounts.status.manage", "candidate_accounts.sessions.revoke",
+    "candidate_accounts.recovery.initiate",
 }
 VIEWER = {"ats.candidates.read", "ats.applications.read", "ats.jobs.read",
           "ats.resumes.view", "ats.ai.read", "ats.reports.read"}
@@ -92,6 +95,8 @@ def rights(db, user_id, *, effective=True):
         revoked = set(db.scalars(select(module_access_revocations.c.module)
                                  .where(module_access_revocations.c.user_id == user_id)))
         values = {grant for grant in values if grant.partition('.')[0] not in revoked}
+        if "ats" in revoked:
+            values = {grant for grant in values if not grant.startswith("candidate_accounts.")}
     return role_ids, values
 
 
